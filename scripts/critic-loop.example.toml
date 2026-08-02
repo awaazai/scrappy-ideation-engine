@@ -1,0 +1,82 @@
+# Example configuration for scripts/critic_loop.py.
+#
+#   ./scripts/critic_loop.py --config scripts/critic-loop.example.toml
+#
+# Every key here is also a CLI flag (dashes become underscores). CLI flags win
+# over this file, and this file wins over the built-in defaults.
+
+# --- models ----------------------------------------------------------------
+# provider:model — anthropic, openai, or gemini. Bare names default to anthropic.
+critic_model = "anthropic:claude-opus-5"
+applier_model = "anthropic:claude-opus-5"
+
+# Mixing providers is the point of the split: a maximally sceptical critic and a
+# cheaper, purely mechanical patch implementer, or two vendors so the critic is
+# not marking its own family's homework.
+#   applier_model = "openai:gpt-5"
+#   critic_model  = "gemini:gemini-2.5-pro"
+
+# Anthropic: low | medium | high | xhigh | max. Mapped onto OpenAI's reasoning
+# effort; ignored by Gemini.
+critic_effort = "xhigh"
+applier_effort = "medium"
+
+critic_max_tokens = 32000
+applier_max_tokens = 64000
+
+# --- score constraints -----------------------------------------------------
+target_score = 88          # stop once a VERIFY pass reaches this out of 100
+min_dimension = 3          # and no dimension sits below this
+max_iterations = 4
+max_recs = 5               # cap on recommendations the critic may advance per pass
+stall_threshold = 2.0      # two consecutive net gains under this = stall
+bloat_ratio = 1.5          # stop above 1.5x the baseline word count...
+bloat_gain_per_1k = 2.0    # ...if gain per 1,000 added words has fallen below this
+stop_on_regression = true
+revert_on_regression = true
+ignore_critic_halt = false
+verify = "each"            # each | final | never
+
+# --- time and cost constraints ---------------------------------------------
+max_minutes = 90.0         # wall-clock budget for the whole loop; 0 = unlimited
+request_timeout = 1800.0   # per request, seconds
+max_retries = 3
+max_cost_usd = 40.0        # 0 = unlimited; needs a price below for the model used
+
+# --- inputs ----------------------------------------------------------------
+prompt = "prompts/pivot-idea-research-prompt.md"
+critic = "prompts/critic-research-prompt.md"
+scorecard = "templates/scrappy-idea-scorecard.md"
+brief = "templates/scrappy-idea-brief.md"
+company_info = "company-info.md"
+include_sops = false
+# The single highest-value optional input: the output of a real run.
+# sample_output = "runs/2026-07-30-run.md"
+
+# Free text passed into the loop state as the operator instruction for the
+# iteration. Leave empty to use the default (the recommendation cap).
+notes = ""
+
+# --- what the critic should assume about the run environment ---------------
+env_target_llm = "ChatGPT Deep Research"
+env_web = "YES"
+env_internal_docs = "YES — company-info.md only"
+env_budget = "N x 60 minutes of active research; N defaults to 3"
+env_idea_count = "3"
+env_interactive = "NO — the run completes without human answers"
+env_review = "Human reads the run summary, funnel, and finalist cards"
+
+# --- output ----------------------------------------------------------------
+runs_dir = "runs/critic-loop"
+write_back = "best"        # best | final | none
+verbose = false
+
+# --- pricing ---------------------------------------------------------------
+# USD per million tokens, [input, output]. Only needed for --max-cost-usd and
+# the cost line in the summary. Anthropic list prices ship as defaults; add your
+# own rows for other providers, and correct them when prices move.
+[pricing]
+"anthropic:claude-opus-5" = [5.0, 25.0]
+"anthropic:claude-sonnet-5" = [3.0, 15.0]
+# "openai:gpt-5" = [0.0, 0.0]
+# "gemini:gemini-2.5-pro" = [0.0, 0.0]

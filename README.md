@@ -89,6 +89,8 @@ templates/
   scrappy-idea-brief.md            expand a selected finalist into this, later
 scripts/
   bundle.sh                        collect everything into build/ for upload
+  critic_loop.py                   run the critic against the prompt on a loop
+  critic-loop.example.toml         configuration for the loop
 runs/                              your saved outputs (gitignored)
 ```
 
@@ -304,12 +306,13 @@ Save outputs to `runs/`. That directory is gitignored.
 ## Improving the prompt itself
 
 [critic-research-prompt.md](prompts/critic-research-prompt.md) is a separate,
-adversarial prompt that audits the research prompt. It scores it across 24
+adversarial prompt that audits the research prompt. It scores it across 20
 dimensions, simulates failure modes, finds contradictions and scorecard-gaming
 opportunities, and returns patch-ready revision instructions.
 
-Run it in a fresh chat — not in your research Project, where the attached files
-would bias it:
+Run it by hand in a fresh chat — not in your research Project, where the
+attached files would bias it — or drive it on a loop with
+[scripts/critic_loop.py](scripts/critic_loop.py), below. By hand:
 
 1. Open a new chat with a strong reasoning model.
 2. Paste `prompts/critic-research-prompt.md`.
@@ -317,11 +320,103 @@ would bias it:
    template, optional company context, and the operating environment.
 
 It does not generate ideas and it will not run the research prompt. Its section
-I (patch-ready feedback) is self-contained and can be handed straight to another
-model along with the original prompt.
+G (prioritized recommendations) is self-contained and can be handed straight to
+another model along with the original prompt.
 
 Worth doing after you have adapted the engine to your own company — the failure
 modes it catches tend to be ones you introduced.
+
+### Running the loop automatically
+
+`scripts/critic_loop.py` drives the critic and the prompt against each other
+until the score stops moving:
+
+```
+AUDIT (critic model) → APPLY (improver model) → VERIFY (critic model) → repeat
+```
+
+The critic scores the prompt out of 100 across twenty dimensions and emits
+paste-ready recommendations. A second model applies them verbatim and returns
+the full updated prompt. The critic then re-scores in `VERIFY` mode to confirm
+each change achieved its intent rather than just adding text. Separating the
+three roles matters: a single pass that scores and edits at once marks its own
+work, and the score rises whether or not the prompt improved.
+
+```bash
+export ANTHROPIC_API_KEY=...     # or OPENAI_API_KEY / GEMINI_API_KEY
+
+# one audit, no edits — start here
+./scripts/critic_loop.py --audit-only
+
+# the full loop, bounded by score, iterations, wall clock, and spend
+./scripts/critic_loop.py \
+  --target-score 88 --min-dimension 3 \
+  --max-iterations 4 --max-minutes 90 --max-cost-usd 40
+
+# a sceptical critic and a cheaper, purely mechanical implementer
+./scripts/critic_loop.py \
+  --critic-model anthropic:claude-opus-5 --critic-effort xhigh \
+  --applier-model openai:gpt-5 --applier-effort medium
+```
+
+The script has no install step if you have [uv](https://docs.astral.sh/uv/) —
+the shebang declares its own dependencies. Otherwise
+`pip install anthropic openai google-genai` and run it with Python 3.11+.
+
+**Models.** `--critic-model` and `--applier-model` take `provider:model`, where
+provider is `anthropic`, `openai`, or `gemini`; a bare name means Anthropic. Any
+mix works, and mixing vendors is worth doing — it stops one model family from
+grading its own output. Effort maps to Anthropic's `effort` parameter and
+OpenAI's reasoning effort, and is ignored by Gemini.
+
+**Constraints.** Every stop condition in the critic prompt is enforced by the
+harness, not left to the model's judgement:
+
+| Flag | Stops when |
+|---|---|
+| `--target-score` | a `VERIFY` pass hits the target **and** no dimension is below `--min-dimension` |
+| `--max-iterations` | the iteration budget runs out |
+| `--stall-threshold` | two consecutive net gains fall under it |
+| `--bloat-ratio`, `--bloat-gain-per-1k` | the prompt outgrows its baseline without earning the words |
+| `--max-minutes` | the wall-clock budget runs out, checked before each model call |
+| `--max-cost-usd` | estimated spend hits the cap (Anthropic list prices ship as defaults; add others under `[pricing]`) |
+| `--stop-on-regression` | the score falls — `--revert-on-regression` restores the previous version |
+
+A total at or above target with any dimension below 3 is a failing audit, and
+the loop keeps running on that dimension. The critic can also call a halt
+itself, which the harness honours unless you pass `--ignore-critic-halt`.
+
+**Output.** Everything lands in `runs/critic-loop/<timestamp>/`:
+
+```
+config.json  prompt-before.md  prompt-final.md  state.json  summary.md
+iter-01/  audit.md  audit-metrics.json  recommendations.md
+          apply.md  change-log.md  prompt-after.md
+          verify.md verify-metrics.json
+```
+
+Read `summary.md` first — it carries the score history, per-iteration word
+deltas, and the stop reason. The winning version is written back to
+`prompts/pivot-idea-research-prompt.md` (`--write-back best|final|none`,
+`--dry-run` to touch nothing), so `git diff` shows exactly what changed. An
+interrupted or failed run still writes its state; continue it with
+`--resume runs/critic-loop/<timestamp>`.
+
+**Guardrails.** If the improver returns a summary or a truncated prompt instead
+of the full text, the run aborts rather than writing it. Recommendations whose
+`Current text` does not appear verbatim are skipped and reported in the change
+log rather than improvised.
+
+Two things are worth knowing before you spend real money on this. Supply
+`--sample-output runs/<a-real-run>.md` if you have one — the critic weights
+observed behaviour above predicted behaviour, and it is the single most valuable
+optional input. And the score is a self-assigned control variable: a loop
+optimising it will drift toward what the rubric measures. Read the diff, not
+just the number.
+
+Put any of this in a TOML file and pass `--config`; see
+[scripts/critic-loop.example.toml](scripts/critic-loop.example.toml). `--help`
+lists every flag.
 
 ---
 
