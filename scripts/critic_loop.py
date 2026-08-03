@@ -23,6 +23,10 @@ The critic and the improver can run on different models and different providers:
       --target-score 88 --max-iterations 4 --max-minutes 90
 
 Run `--help` for every knob, or put them in a TOML file and pass --config.
+
+API keys come from the environment — ANTHROPIC_API_KEY, OPENAI_API_KEY, and
+GEMINI_API_KEY (or GOOGLE_API_KEY) — and a .env in the project root is loaded
+at startup without overriding variables already exported. See .env.example.
 """
 
 from __future__ import annotations
@@ -160,6 +164,54 @@ def rel(path: Path) -> str:
         return str(path.relative_to(REPO_ROOT))
     except ValueError:
         return str(path)
+
+
+def load_dotenv(path: Path | None = None) -> None:
+    """Populate os.environ from the project's .env, if one exists.
+
+    Provider SDKs read their credentials straight from the environment
+    (ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY), so this runs before
+    anything else. Real environment variables win over the file, which keeps
+    `ANTHROPIC_API_KEY=... ./scripts/critic_loop.py` working as a one-off
+    override.
+
+    Deliberately minimal: KEY=value, one per line, optional `export` prefix,
+    `#` comments, and single or double quotes around the value. No variable
+    interpolation and no multi-line values.
+    """
+    path = path or REPO_ROOT / ".env"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        warn(f"could not read {rel(path)}: {exc}")
+        return
+
+    loaded = 0
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].lstrip()
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if not sep or not key:
+            warn(f"{rel(path)}:{lineno}: ignoring line that is not KEY=value")
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        else:
+            # Unquoted values end at an inline comment. Quote the value if it
+            # genuinely contains " #".
+            value = value.partition(" #")[0].rstrip()
+        if key not in os.environ:
+            os.environ[key] = value
+            loaded += 1
+    if loaded:
+        log(f"loaded {loaded} variable(s) from {rel(path)}")
 
 
 def word_count(text: str) -> int:
@@ -1400,6 +1452,7 @@ Resume this run with `--resume {rel(run_dir)}`.
 
 def main() -> int:
     try:
+        load_dotenv()
         cfg = load_config()
         return run(cfg)
     except LoopError as exc:
