@@ -21,7 +21,9 @@ applier_model = "anthropic:claude-opus-5"
 critic_effort = "xhigh"
 applier_effort = "medium"
 
-critic_max_tokens = 32000
+# Thinking tokens count against these ceilings. The critic's A-K output alone
+# runs ~6k words, so anything under ~48000 risks a truncated audit.
+critic_max_tokens = 64000
 applier_max_tokens = 64000
 
 # --- score constraints -----------------------------------------------------
@@ -49,7 +51,10 @@ critic = "prompts/critic-research-prompt.md"
 scorecard = "templates/scrappy-idea-scorecard.md"
 brief = "templates/scrappy-idea-brief.md"
 company_info = "company-info.md"
-include_sops = false
+# Attach sops/research-*.md. Leave this on whenever the SOPs will actually be
+# present at run time — without them the critic scores the prompt's SOP routing
+# as a set of dangling references and marks discovery methodology as absent.
+include_sops = true
 # The single highest-value optional input: the output of a real run.
 # sample_output = "runs/2026-07-30-run.md"
 

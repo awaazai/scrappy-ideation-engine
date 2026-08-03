@@ -550,6 +550,9 @@ startup and never overrides a variable you have already exported, so an inline
 ```bash
 cp .env.example .env && $EDITOR .env    # or: export ANTHROPIC_API_KEY=...
 
+# no API calls at all — check the wiring before you spend anything
+./scripts/critic_loop.py --dry-run
+
 # one audit, no edits — start here
 ./scripts/critic_loop.py --audit-only
 
@@ -602,13 +605,49 @@ iter-01/  audit.md  audit-metrics.json  recommendations.md
 
 Read `summary.md` first — it carries the score history, per-iteration word
 deltas, and the stop reason. The winning version is written back to
-`prompts/pivot-idea-research-prompt.md` (`--write-back best|final|none`,
-`--dry-run` to touch nothing), so `git diff` shows exactly what changed. An
-interrupted or failed run still writes its state; continue it with
-`--resume runs/critic-loop/<timestamp>`.
+`prompts/pivot-idea-research-prompt.md` (`--write-back best|final|none`), so
+`git diff` shows exactly what changed. An interrupted or failed run still
+writes its state; continue it with `--resume runs/critic-loop/<timestamp>`.
 
-**Guardrails.** If the improver returns a summary or a truncated prompt instead
-of the full text, the run aborts rather than writing it. Recommendations whose
+**Resuming an iteration that died mid-flight.** An audit is the expensive half
+of an iteration, and a run that aborts during `APPLY` — a timeout, a dropped
+connection, an exhausted budget — has already paid for one. `--resume` detects
+an iteration holding `recommendations.md` with no `prompt-after.md`, re-enters
+it at `APPLY`, and reuses the audit already on disk instead of buying an
+identical one:
+
+```
+iteration 2 aborted after its audit with 2 recommendation(s) never applied
+  reusing that audit; applying against runs/.../iter-01/prompt-after.md
+=== iteration 2 ===
+  [AUDIT] cached — reusing the completed audit, no request sent
+```
+
+Recommendations quote their target text verbatim, so they are applied to the
+text that was audited rather than to whatever the prompt file holds now; if the
+two have diverged the run says so. You can edit `recommendations.md` before
+resuming to drop ones you do not want — the file on disk is what gets applied.
+`--redo-audit` re-enters the same iteration but audits from scratch, which is
+what you want if you have reworked the prompt by hand since. An iteration whose
+audit never produced recommendations has nothing to reuse and simply re-audits.
+
+**Dry runs.** `--dry-run` makes no API calls and costs nothing. It runs the
+whole loop — config resolution, input loading, prompt assembly, response
+parsing, stop conditions, every artifact — against canned responses shaped like
+the critic's output contract, so a change that breaks parsing or control flow
+fails in a second instead of after a paid audit. Each iteration also writes
+`request-audit.md`, `request-apply.md`, and `request-verify.md`: the exact
+payloads that would have been sent, including the estimated input token count.
+Read those to confirm the critic is actually receiving the SOPs, the company
+context, and the sample output you think it is. The scores it reports are
+synthetic — they exist to drive the state machine to a stop condition, not to
+tell you anything about the prompt.
+
+**Guardrails.** If a model's response is cut off at the output ceiling, the run
+aborts and names the setting to raise, rather than passing a half-written audit
+downstream where a missing recommendations section reads as "nothing left to
+improve". If the improver returns a summary or a truncated prompt instead of the
+full text, the run aborts rather than writing it. Recommendations whose
 `Current text` does not appear verbatim are skipped and reported in the change
 log rather than improvised.
 

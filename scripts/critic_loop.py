@@ -56,7 +56,10 @@ DEFAULTS: dict[str, Any] = {
     "applier_model": "anthropic:claude-opus-5",
     "critic_effort": "high",
     "applier_effort": "high",
-    "critic_max_tokens": 32000,
+    # The critic emits sections A-K, including four full-width tables and up to
+    # five paste-ready REC blocks, and adaptive thinking is billed against the
+    # same ceiling. 32k truncates mid-audit.
+    "critic_max_tokens": 64000,
     "applier_max_tokens": 64000,
     "no_thinking": False,
     # loop / score constraints
@@ -84,7 +87,7 @@ DEFAULTS: dict[str, Any] = {
     "company_info": "company-info.md",
     "no_company_info": False,
     "sample_output": None,
-    "include_sops": False,
+    "include_sops": True,
     "sops_dir": "sops",
     # operating environment reported to the critic
     "env_target_llm": "Deep-research capable frontier model (ChatGPT Deep Research, Claude, Gemini)",
@@ -99,6 +102,7 @@ DEFAULTS: dict[str, Any] = {
     "runs_dir": "runs/critic-loop",
     "write_back": "best",  # best | final | none
     "audit_only": False,
+    "redo_audit": False,
     "dry_run": False,
     "verbose": False,
     "resume": None,
@@ -119,6 +123,24 @@ PRICING: dict[str, tuple[float, float]] = {
     "anthropic:claude-haiku-4-5": (1.0, 5.0),
 }
 
+# Models where thinking runs even when the `thinking` param is omitted. On these,
+# silence means adaptive-on, so turning thinking off requires an explicit
+# {"type": "disabled"} — omitting the field is NOT the same as disabling it.
+ANTHROPIC_THINKING_ON_BY_DEFAULT = {
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-fable-5",
+    "claude-mythos-5",
+}
+
+# Models that reject {"type": "disabled"} at any effort — thinking is always on.
+ANTHROPIC_THINKING_ALWAYS_ON = {"claude-fable-5", "claude-mythos-5"}
+
+# Models that reject disabled thinking above a given effort level.
+ANTHROPIC_DISABLED_EFFORT_CAP = {"claude-opus-5": "high"}
+
+EFFORT_ORDER = ["low", "medium", "high", "xhigh", "max"]
+
 # Anthropic models that accept adaptive thinking + output_config.effort.
 ANTHROPIC_ADAPTIVE = {
     "claude-fable-5",
@@ -131,7 +153,55 @@ ANTHROPIC_ADAPTIVE = {
     "claude-sonnet-4-6",
 }
 
-OPENAI_REASONING_PREFIXES = ("gpt-5", "o1", "o3", "o4")
+# Mutable so --no-thinking can empty it, the same way it empties
+# ANTHROPIC_ADAPTIVE. A model matching nothing here gets no reasoning param.
+OPENAI_REASONING_PREFIXES = ["gpt-5", "o1", "o3", "o4"]
+
+# Set by --no-thinking. A flag rather than an emptied model set, because
+# suppressing thinking now means sending something, not sending nothing.
+NO_THINKING = False
+
+
+def anthropic_thinking_config(model: str, effort: str) -> tuple[dict[str, Any], str | None]:
+    """Build the thinking / output_config payload for one Anthropic request.
+
+    Returns (extra, note). `note` is a human-readable caveat to log when the
+    request could not honour --no-thinking exactly as asked."""
+    extra: dict[str, Any] = {}
+    if model not in ANTHROPIC_ADAPTIVE:
+        return extra, None
+
+    if not NO_THINKING:
+        extra["thinking"] = {"type": "adaptive"}
+        extra["output_config"] = {"effort": effort}
+        return extra, None
+
+    if model in ANTHROPIC_THINKING_ALWAYS_ON:
+        # Sending {"type": "disabled"} is a 400 here; omitting it is the only
+        # legal form, and thinking still runs.
+        extra["output_config"] = {"effort": effort}
+        return extra, f"{model} cannot disable thinking; running at effort {effort}"
+
+    note = None
+    cap = ANTHROPIC_DISABLED_EFFORT_CAP.get(model)
+    if cap and EFFORT_ORDER.index(effort) > EFFORT_ORDER.index(cap):
+        note = f"{model} rejects disabled thinking above {cap}; clamping effort {effort} -> {cap}"
+        effort = cap
+
+    # Explicit, not omitted: on the current models an absent `thinking` field
+    # means adaptive-on, so silence would leave thinking running.
+    extra["thinking"] = {"type": "disabled"}
+    extra["output_config"] = {"effort": effort}
+    return extra, note
+
+# Below this much remaining wall clock, a full-size request cannot complete, so
+# the loop stops cleanly instead of issuing one that is certain to time out.
+MIN_VIABLE_SECONDS = 120.0
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    name = type(exc).__name__.lower()
+    return "timeout" in name or "timed out" in str(exc).lower()
 
 
 class LoopError(RuntimeError):
@@ -218,6 +288,13 @@ def word_count(text: str) -> int:
     return len(text.split())
 
 
+def estimate_tokens(text: str) -> int:
+    """Rough visible-token count. Only used to separate emitted text from
+    reasoning where the provider does not report the split itself, so a
+    ballpark is enough."""
+    return round(len(text) / 3.6)
+
+
 def fmt_duration(seconds: float) -> str:
     m, s = divmod(int(seconds), 60)
     h, m = divmod(m, 60)
@@ -271,6 +348,7 @@ class LLMResult:
     output_tokens: int = 0
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
     stop_reason: str | None = None
     model: str = ""
     seconds: float = 0.0
@@ -317,10 +395,9 @@ def _anthropic_call(
         system_param.append(entry)
 
     messages = [{"role": "user", "content": user}]
-    extra: dict[str, Any] = {}
-    if model in ANTHROPIC_ADAPTIVE:
-        extra["thinking"] = {"type": "adaptive"}
-        extra["output_config"] = {"effort": effort}
+    extra, note = anthropic_thinking_config(model, effort)
+    if note:
+        warn(note)
 
     # Streaming is required at these max_tokens values; the SDK refuses
     # non-streaming requests it estimates will outlive the HTTP timeout.
@@ -396,21 +473,43 @@ def _openai_call(
         "input": user,
         "max_output_tokens": max_tokens,
     }
-    if model.startswith(OPENAI_REASONING_PREFIXES):
-        kwargs["reasoning"] = {"effort": "high" if effort in {"xhigh", "max"} else effort}
+    if model.startswith(tuple(OPENAI_REASONING_PREFIXES)):
+        # Omitting `reasoning` does not disable it — the model falls back to its
+        # own default, which is higher than "low". The floor is an explicit
+        # "minimal", the same lesson as the Anthropic thinking field.
+        level = "minimal" if NO_THINKING else effort
+        if level in {"xhigh", "max"}:
+            level = "high"
+        kwargs["reasoning"] = {"effort": level}
+
+    # Stream for the same reason the Anthropic adapter does: APPLY regenerates
+    # the entire research prompt, so a single non-streaming request routinely
+    # outlives the HTTP timeout and dies with "Request timed out" after having
+    # done all the work.
+    def _stream() -> Any:
+        with client.responses.stream(**kwargs) as stream:
+            if verbose:
+                for event in stream:
+                    if getattr(event, "type", "") == "response.output_text.delta":
+                        sys.stderr.write(getattr(event, "delta", "") or "")
+                        sys.stderr.flush()
+                sys.stderr.write("\n")
+            return stream.get_final_response()
 
     try:
-        resp = client.responses.create(**kwargs)
+        resp = _stream()
     except TypeError:
         kwargs.pop("reasoning", None)
-        resp = client.responses.create(**kwargs)
+        resp = _stream()
 
     text = getattr(resp, "output_text", "") or ""
     u = getattr(resp, "usage", None)
+    details = getattr(u, "output_tokens_details", None)
     return LLMResult(
         text=text,
         input_tokens=getattr(u, "input_tokens", 0) or 0,
         output_tokens=getattr(u, "output_tokens", 0) or 0,
+        reasoning_tokens=getattr(details, "reasoning_tokens", 0) or 0,
         stop_reason=getattr(resp, "status", None),
         model=getattr(resp, "model", model),
     )
@@ -454,6 +553,170 @@ PROVIDERS: dict[str, Callable[..., LLMResult]] = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Dry-run stubs
+#
+# --dry-run exercises everything except the network: config resolution, input
+# loading, prompt assembly, response parsing, the stop-condition state machine
+# and every artifact the run writes. The model layer is replaced by canned
+# responses shaped exactly like the contract the critic prompt specifies, so a
+# change that breaks parsing, section extraction or the loop's control flow
+# fails here instead of after a paid audit.
+# ---------------------------------------------------------------------------
+
+
+def _stub_metrics_block(
+    *, score: float, floor: int, words: int, recs: list[str], rationale: str
+) -> str:
+    """A <LOOP_METRICS> block matching what parse_metrics expects."""
+    dims = {
+        str(n): float(floor if n in (3, 4, 20) else min(5, floor + 1))
+        for n in range(1, 21)
+    }
+    payload = {
+        "total_score": score,
+        "dimension_scores": dims,
+        "lowest_dimension": {
+            "number": 3,
+            "name": "Problem-discovery methodology",
+            "score": float(floor),
+        },
+        "current_word_count": words,
+        "recommendation_ids": recs,
+        "stop_condition": None,
+        "recommendation": "continue",
+        "rationale": rationale,
+    }
+    return (
+        "<LOOP_METRICS>\n```json\n"
+        + json.dumps(payload, indent=2)
+        + "\n```\n</LOOP_METRICS>"
+    )
+
+
+def _stub_trajectory(iteration: int, label: str) -> tuple[float, int]:
+    """Deterministic rising scores, so the loop terminates on a real stop
+    condition rather than running out of iterations."""
+    score = 62.0 + 6.0 * (iteration - 1) + (5.0 if label == "VERIFY" else 0.0)
+    score = min(score, 92.0)
+    return score, (2 if score < 75 else 3)
+
+
+def _stub_audit(iteration: int, label: str, words: int) -> str:
+    score, floor = _stub_trajectory(iteration, label)
+    recs = [f"REC-{iteration}.{n}" for n in (1, 2)]
+    body = [
+        f"# A. Executive verdict\n\n**Total score: {score:g} / 100** "
+        f"(stub {label.lower()} for iteration {iteration} — no model was called).\n\n"
+        f"**Readiness: No.** This is dry-run output.",
+        "# B. Dimension scores\n\n| # | Dimension | Score /5 |\n|---:|---|---:|\n"
+        f"| 3 | Problem-discovery methodology | {floor} |",
+        "# C. Mechanism inventory and verdicts\n\nStub.",
+        "# D. Failure-mode results\n\nStub.",
+        "# E. Path-trace results\n\nStub.",
+        "# F. Contradictions and tensions\n\nStub.",
+    ]
+    if label == "AUDIT":
+        body.append(
+            "# G. Prioritized recommendations\n\n"
+            + "\n\n".join(
+                f"### {rid} — stub recommendation {n}\n\n"
+                f"- **Dimensions affected:** 3\n"
+                f"- **Severity:** High\n"
+                f"- **Location:** stub\n"
+                f"- **Replacement text:** stub\n"
+                f"- **Word delta:** +0"
+                for n, rid in enumerate(recs, 1)
+            )
+        )
+        body.append("# H. Word budget\n\nStub.")
+    else:
+        body.append("# I. Regression report\n\nStub — no regressions.")
+        recs = []
+    body.append(
+        "# K. Loop metrics\n\n"
+        + _stub_metrics_block(
+            score=score,
+            floor=floor,
+            words=words,
+            recs=recs,
+            rationale=f"dry-run stub {label.lower()}",
+        )
+    )
+    return "\n\n".join(body) + "\n"
+
+
+def _stub_apply(iteration: int, research_prompt: str) -> str:
+    """Echo the prompt back with a marker, so the >=40% length guard passes and
+    the word-delta and bloat arithmetic still get exercised."""
+    updated = (
+        research_prompt.rstrip()
+        + f"\n\n<!-- dry-run iteration {iteration}: no edits were applied -->\n"
+    )
+    return (
+        f"<CHANGE_LOG>\nDry run — REC-{iteration}.1 and REC-{iteration}.2 were not "
+        "applied because no model was called.\n</CHANGE_LOG>\n\n"
+        f"<UPDATED_RESEARCH_PROMPT>\n{updated}\n</UPDATED_RESEARCH_PROMPT>\n"
+    )
+
+
+def _dry_run_call(
+    spec: str,
+    system: list[SystemBlock],
+    user: str,
+    *,
+    label: str,
+    iteration: int,
+    artifact_dir: Path | None,
+) -> LLMResult:
+    estimated_in = (sum(len(b.text) for b in system) + len(user)) // 4
+    if artifact_dir is not None:
+        dump = artifact_dir / f"request-{label.lower()}.md"
+        dump.write_text(
+            "\n\n".join(
+                [f"# {label} request that would have been sent to {spec}", ""]
+                + [
+                    f"## system block {n}"
+                    + (" (cacheable)" if b.cacheable else "")
+                    + f"\n\n{b.text}"
+                    for n, b in enumerate(system, 1)
+                ]
+                + ["## user\n\n" + user]
+            ),
+            encoding="utf-8",
+        )
+        log(f"    [dry run] wrote {rel(dump)}")
+
+    # The critic and the improver wrap the prompt in different tags.
+    prompt_under_test = (
+        extract_tag(user, "RESEARCH_PROMPT")
+        or extract_tag(user, "CURRENT_RESEARCH_PROMPT")
+        or ""
+    )
+    if not prompt_under_test:
+        raise LoopError(
+            f"[dry run] the assembled {label} payload contains no "
+            "<RESEARCH_PROMPT> or <CURRENT_RESEARCH_PROMPT> block — prompt "
+            "assembly is broken"
+        )
+
+    if label == "APPLY":
+        text = _stub_apply(iteration, prompt_under_test)
+    else:
+        text = _stub_audit(iteration, label, word_count(prompt_under_test))
+
+    log(f"    [dry run] no request sent · ~{estimated_in:,} input tokens would have been")
+    visible = estimate_tokens(text)
+    return LLMResult(
+        text=text,
+        input_tokens=estimated_in,
+        output_tokens=visible * 3,  # stand-in for a reasoning-heavy response
+        reasoning_tokens=visible * 2,
+        stop_reason="end_turn",
+        model=f"dry-run:{spec}",
+    )
+
+
 @dataclass
 class Budget:
     deadline: float | None
@@ -462,6 +725,7 @@ class Budget:
     spent_usd: float = 0.0
     tokens_in: int = 0
     tokens_out: int = 0
+    unpriced: set[str] = field(default_factory=set)
 
     def remaining_seconds(self) -> float | None:
         return None if self.deadline is None else self.deadline - time.monotonic()
@@ -478,6 +742,14 @@ class Budget:
         self.tokens_out += result.output_tokens
         price = self.pricing.get(spec)
         if not price:
+            # Silently returning 0 makes the run look cheaper than it was, and
+            # --max-cost-usd stops counting this model entirely.
+            if spec not in self.unpriced:
+                self.unpriced.add(spec)
+                warn(
+                    f"no price for {spec}: its spend is missing from the run total "
+                    "and from --max-cost-usd. Add it under [pricing] in your config."
+                )
             return 0.0
         cost = (
             (result.input_tokens + result.cache_read_tokens) / 1_000_000 * price[0]
@@ -497,38 +769,89 @@ def call_model(
     cfg: dict[str, Any],
     budget: Budget,
     label: str,
+    iteration: int = 0,
+    artifact_dir: Path | None = None,
 ) -> LLMResult:
     provider, model = parse_model_spec(spec)
+    # A dry run swaps out the provider and the budget, but flows through the
+    # rest of this function so retries, truncation handling, telemetry and
+    # logging are all exercised rather than skipped.
+    dry = bool(cfg["dry_run"])
+
     timeout = float(cfg["request_timeout"])
     remaining = budget.remaining_seconds()
-    if remaining is not None:
-        timeout = max(60.0, min(timeout, remaining))
+    budget_clamped = False
+    if not dry and remaining is not None and remaining < timeout:
+        # The wall-clock budget is the binding constraint. Clamping to it keeps
+        # --max-minutes honest, but below the floor the request cannot finish
+        # and retrying only burns what is left.
+        budget_clamped = True
+        timeout = max(60.0, remaining)
+        if remaining < MIN_VIABLE_SECONDS:
+            raise LoopError(
+                f"{label}: only {remaining:.0f}s of the --max-minutes budget remain, "
+                f"which is not enough for a {max_tokens:,}-token request. Raise "
+                "--max-minutes or lower --critic-max-tokens / --applier-max-tokens."
+            )
 
-    if provider == "anthropic":
+    if provider == "anthropic" and not dry:
+        # The pre-count is itself an API call, so it stays off the dry path.
         counted = _anthropic_count_tokens(model, system, user)
         if counted:
             log(f"    input tokens (counted): {counted:,}")
+
+    def telemetry(**fields: Any) -> None:
+        """Append one line per attempt, successful or not. Failed attempts cost
+        wall clock and are billed by the provider, but are recorded nowhere
+        else — which makes elapsed time impossible to reconcile against spend."""
+        if artifact_dir is None:
+            return
+        line = {"label": label, "model": spec, "iteration": iteration, **fields}
+        with (artifact_dir.parent / "calls.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line) + "\n")
 
     attempts = max(1, int(cfg["max_retries"]))
     last_exc: Exception | None = None
     for attempt in range(1, attempts + 1):
         started = time.monotonic()
         try:
-            result = PROVIDERS[provider](
-                model,
-                system,
-                user,
-                max_tokens,
-                effort,
-                timeout,
-                bool(cfg["verbose"]),
+            result = (
+                _dry_run_call(
+                    spec, system, user,
+                    label=label, iteration=iteration, artifact_dir=artifact_dir,
+                )
+                if dry
+                else PROVIDERS[provider](
+                    model,
+                    system,
+                    user,
+                    max_tokens,
+                    effort,
+                    timeout,
+                    bool(cfg["verbose"]),
+                )
             )
         except LoopError:
             raise
         except Exception as exc:  # provider/transport errors
             last_exc = exc
+            telemetry(
+                attempt=attempt,
+                seconds=round(time.monotonic() - started, 1),
+                outcome="error",
+                error=f"{type(exc).__name__}: {exc}"[:200],
+            )
             if attempt == attempts:
                 break
+            if budget_clamped and _is_timeout(exc):
+                # The deadline shortened the timeout, so the next attempt gets a
+                # shorter one still. Retrying cannot succeed; it only spends
+                # what is left of the budget.
+                raise LoopError(
+                    f"{label}: timed out after {timeout:.0f}s, which is all the "
+                    "--max-minutes budget allowed. Not retrying — a second attempt "
+                    "would get less time than the first. Raise --max-minutes."
+                ) from exc
             backoff = min(60.0, 2.0**attempt)
             warn(f"{label} attempt {attempt}/{attempts} failed ({exc}); retrying in {backoff:.0f}s")
             time.sleep(backoff)
@@ -537,17 +860,60 @@ def call_model(
         result.seconds = time.monotonic() - started
         if not result.text.strip():
             last_exc = LoopError(f"{label}: {spec} returned empty output")
+            telemetry(
+                attempt=attempt,
+                seconds=round(result.seconds, 1),
+                outcome="empty",
+                output_tokens=result.output_tokens,
+                reasoning_tokens=result.reasoning_tokens,
+            )
             if attempt == attempts:
                 break
             warn(f"{label} attempt {attempt}/{attempts} returned no text; retrying")
             continue
 
-        cost = budget.record(spec, result)
+        # Nothing is charged on a dry run: no tokens were actually spent.
+        cost = 0.0 if dry else budget.record(spec, result)
+        # A truncated response is not a short response: the trailing sections
+        # the loop depends on (recommendations, <LOOP_METRICS>) are simply
+        # absent, which downstream reads as "the critic had nothing to say".
+        # Retrying at the same ceiling would truncate identically, so fail.
+        truncated = result.stop_reason in ("max_tokens", "incomplete", "length")
+        # Output tokens include reasoning. Only OpenAI reports the split; for
+        # Anthropic we can at best difference against a rough visible-token
+        # estimate, so label that as an estimate rather than passing it off as
+        # a measurement.
+        if result.reasoning_tokens and result.output_tokens:
+            share = f" ({result.reasoning_tokens / result.output_tokens:.0%} reasoning)"
+        else:
+            share = ""
+        telemetry(
+            attempt=attempt,
+            seconds=round(result.seconds, 1),
+            outcome="truncated" if truncated else "ok",
+            input_tokens=result.input_tokens,
+            cache_read_tokens=result.cache_read_tokens,
+            output_tokens=result.output_tokens,
+            reasoning_tokens=result.reasoning_tokens,
+            visible_tokens_est=estimate_tokens(result.text),
+            stop_reason=result.stop_reason,
+            cost_usd=round(cost, 4),
+            priced=dry or spec in budget.pricing,
+        )
         log(
-            f"    {label} ok in {fmt_duration(result.seconds)} · "
-            f"{result.input_tokens:,} in / {result.output_tokens:,} out"
+            f"    {label} {'TRUNCATED' if truncated else 'ok'} in "
+            f"{fmt_duration(result.seconds)} · "
+            f"{result.input_tokens:,} in / {result.output_tokens:,} out{share}"
             + (f" · ${cost:.2f}" if cost else "")
         )
+        if truncated:
+            raise LoopError(
+                f"{label}: {spec} hit the {max_tokens:,}-token output ceiling and was "
+                f"cut off mid-response (stop_reason={result.stop_reason}); its trailing "
+                "sections are missing. Raise the matching *_max_tokens setting "
+                "(critic_max_tokens / applier_max_tokens) and re-run. Note that "
+                "extended-thinking tokens count against this ceiling."
+            )
         return result
 
     raise LoopError(f"{label}: {spec} failed after {attempts} attempt(s): {last_exc}")
@@ -684,6 +1050,12 @@ def build_critic_user(
             f"- Expected research time or token budget: {cfg['env_budget']}",
             f"- Number of ideas requested: {cfg['env_idea_count']}",
             f"- Whether a human will answer any interactive pauses: {cfg['env_interactive']}",
+            "- Supporting SOP files the prompt routes to by filename: "
+            + (
+                "AVAILABLE at run time (supplied below in <SUPPORTING_SOPS>)"
+                if inputs.get("sops")
+                else "NOT available at run time"
+            ),
             f"- Human review process after generation: {cfg['env_review']}",
         ]
     )
@@ -841,6 +1213,70 @@ class LoopState:
         return cls(**json.loads(path.read_text(encoding="utf-8")))
 
 
+@dataclass
+class PendingApply:
+    """An iteration whose AUDIT succeeded but whose APPLY never landed."""
+
+    iteration: int
+    audit_text: str
+    metrics: Metrics
+    recommendations: str
+    audited_prompt: str
+    source: Path
+
+
+def find_pending_apply(run_dir: Path) -> PendingApply | None:
+    """Locate an iteration that bought an audit and then died before writing
+    prompt-after.md. Its recommendations are already paid for; re-auditing
+    would charge for the same work twice and discard them."""
+    iter_dirs = sorted(d for d in run_dir.glob("iter-*") if d.is_dir())
+    if not iter_dirs:
+        return None
+    last = iter_dirs[-1]
+    if (last / "prompt-after.md").exists():
+        return None  # APPLY completed; nothing stranded
+
+    recs_file = last / "recommendations.md"
+    audit_file = last / "audit.md"
+    if not recs_file.exists() or not audit_file.exists():
+        return None  # the audit itself never completed
+
+    recommendations = read_text(recs_file)
+    if "REC-" not in recommendations:
+        return None
+
+    try:
+        iteration = int(last.name.split("-")[1])
+    except (IndexError, ValueError):
+        return None
+
+    metrics_file = last / "audit-metrics.json"
+    audit_text = read_text(audit_file)
+    if metrics_file.exists():
+        payload = json.loads(metrics_file.read_text(encoding="utf-8"))
+        payload.pop("min_dimension", None)  # derived property, not a field
+        metrics = Metrics(**payload)
+    else:
+        metrics = parse_metrics(audit_text)
+
+    # The recommendations quote `Current text` verbatim, so they must be applied
+    # to exactly the text that was audited — not to whatever the prompt file
+    # holds now.
+    previous = run_dir / f"iter-{iteration - 1:02d}" / "prompt-after.md"
+    audited_from = previous if previous.exists() else run_dir / "prompt-before.md"
+    if not audited_from.exists():
+        return None
+
+    return PendingApply(
+        iteration=iteration,
+        audit_text=audit_text,
+        metrics=metrics,
+        recommendations=recommendations,
+        audited_prompt=read_text(audited_from),
+        source=audited_from,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
@@ -900,7 +1336,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--company-info")
     g.add_argument("--no-company-info", action="store_true", default=None)
     g.add_argument("--sample-output", help="output from a real run of the research prompt")
-    g.add_argument("--include-sops", action="store_true", default=None, help="attach sops/*.md as reference")
+    g.add_argument(
+        "--include-sops",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="attach sops/*.md as reference (use --no-include-sops to audit the "
+        "prompt as if the SOPs are unavailable at run time)",
+    )
     g.add_argument("--sops-dir")
     g.add_argument("--notes", help="operator instruction passed into the loop state")
 
@@ -908,9 +1350,22 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--runs-dir")
     g.add_argument("--write-back", choices=["best", "final", "none"])
     g.add_argument("--audit-only", action="store_true", default=None, help="one AUDIT pass, no edits")
-    g.add_argument("--dry-run", action="store_true", default=None, help="never modify --prompt in place")
+    g.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=None,
+        help="make no API calls: run the whole loop against canned responses to "
+        "validate config, prompt assembly, parsing and stop conditions",
+    )
     g.add_argument("--verbose", action="store_true", default=None, help="stream model output to stderr")
     g.add_argument("--resume", help="run directory to continue from")
+    g.add_argument(
+        "--redo-audit",
+        action="store_true",
+        default=None,
+        help="on --resume, re-audit from scratch instead of reusing a completed "
+        "audit whose recommendations were never applied",
+    )
     g.add_argument("--config", help="TOML file of the same settings")
 
     # argparse's own default rendering would print "None" for every flag,
@@ -1000,7 +1455,26 @@ def evaluate_stops(
 
     if not cfg["ignore_critic_halt"]:
         if metrics.recommendation.startswith("halt"):
-            return f"critic recommends halt: {metrics.rationale or metrics.stop_condition or 'no reason given'}"
+            # Stop conditions 1/2/3/4/6 are counted by the harness, which has the
+            # real iteration number and score history; 5 and 7 are the critic's
+            # judgement calls. Reaching this line means the countable ones were
+            # all evaluated above and none fired, so a halt citing one of them is
+            # the model mis-reading the loop state — do not obey it.
+            claimed = (metrics.stop_condition or "").strip()
+            number = re.match(r"\s*(\d)", claimed)
+            if number and number.group(1) in {"1", "2", "3", "4", "6"}:
+                warn(
+                    f"critic asked to halt on condition {claimed!r}, but the harness "
+                    f"counts iteration {state.iteration} of {cfg['max_iterations']} "
+                    f"at {metrics.total_score:g}/{target:g} — that condition does not "
+                    "hold. Continuing; pass --ignore-critic-halt to silence this class "
+                    "of disagreement entirely."
+                )
+            else:
+                return (
+                    "critic recommends halt: "
+                    f"{metrics.rationale or claimed or 'no reason given'}"
+                )
         if metrics.recommendation.startswith("escalate"):
             return f"critic escalates to operator: {metrics.rationale or 'no reason given'}"
 
@@ -1057,6 +1531,8 @@ def run(cfg: dict[str, Any]) -> int:
     critic_text = read_text(critic_path)
     research_prompt = read_text(prompt_path)
 
+    pending: PendingApply | None = None
+
     if cfg["resume"]:
         run_dir = Path(cfg["resume"])
         if not run_dir.is_absolute():
@@ -1067,6 +1543,33 @@ def run(cfg: dict[str, Any]) -> int:
             research_prompt = read_text(latest[-1])
             log(f"resuming from {rel(latest[-1])}")
         start_iteration = state.iteration + 1
+
+        pending = find_pending_apply(run_dir)
+        if pending:
+            # Re-enter the aborted iteration rather than stepping past it, so
+            # its half-finished work is either completed or properly redone.
+            start_iteration = pending.iteration
+            research_prompt = pending.audited_prompt
+            n_recs = len(re.findall(r"^#{1,4}\s*REC-", pending.recommendations, re.MULTILINE))
+            log(
+                f"iteration {pending.iteration} aborted after its audit with "
+                f"{n_recs} recommendation(s) never applied"
+            )
+            if cfg["redo_audit"]:
+                log("  --redo-audit: discarding that audit and re-auditing from scratch")
+                pending = None
+            else:
+                log(f"  reusing that audit; applying against {rel(pending.source)}")
+                live = read_text(prompt_path)
+                if live != pending.audited_prompt:
+                    warn(
+                        f"{rel(prompt_path)} has changed since that audit ran "
+                        f"({word_count(live):,} words now vs "
+                        f"{word_count(pending.audited_prompt):,} then). The "
+                        "recommendations quote the audited text verbatim, so they are "
+                        "applied to that, not to the current file. Use --redo-audit to "
+                        "audit afresh instead."
+                    )
     else:
         stamp = datetime.now().strftime("%Y-%m-%d-%H%M%S")
         run_dir = (resolve(cfg, "runs_dir") or REPO_ROOT / "runs") / stamp
@@ -1083,6 +1586,12 @@ def run(cfg: dict[str, Any]) -> int:
         )
         start_iteration = 1
 
+    if start_iteration > int(cfg["max_iterations"]):
+        raise LoopError(
+            f"nothing to do: the next iteration to run is {start_iteration} but "
+            f"--max-iterations is {cfg['max_iterations']}. Raise it to continue."
+        )
+
     log(f"run directory: {rel(run_dir)}")
     log(f"critic:   {cfg['critic_model']} (effort {cfg['critic_effort']})")
     log(f"improver: {cfg['applier_model']} (effort {cfg['applier_effort']})")
@@ -1095,9 +1604,30 @@ def run(cfg: dict[str, Any]) -> int:
     inputs = gather_inputs(cfg)
 
     if cfg["no_thinking"]:
-        # Emptying the set is how the Anthropic provider decides not to send
-        # thinking / output_config.effort at all.
-        ANTHROPIC_ADAPTIVE.clear()
+        # On current Anthropic models an omitted `thinking` field means
+        # adaptive-on, so this sets a flag that sends {"type": "disabled"}
+        # explicitly rather than emptying the model set. OpenAI is the older
+        # semantics: dropping the reasoning param is enough.
+        global NO_THINKING
+        NO_THINKING = True
+        log("  reasoning minimised on both providers (--no-thinking)")
+    else:
+        for role, spec, eff in (
+            ("critic", cfg["critic_model"], cfg["critic_effort"]),
+            ("improver", cfg["applier_model"], cfg["applier_effort"]),
+        ):
+            prov, mdl = parse_model_spec(spec)
+            applies = (prov == "anthropic" and mdl in ANTHROPIC_ADAPTIVE) or (
+                prov == "openai" and mdl.startswith(tuple(OPENAI_REASONING_PREFIXES))
+            )
+            if not applies:
+                warn(
+                    f"--{'critic' if role == 'critic' else 'applier'}-effort {eff} "
+                    f"has no effect on {spec}: that model takes no reasoning-effort "
+                    "parameter, so it runs at its own default."
+                )
+            elif prov == "openai" and eff in {"xhigh", "max"}:
+                warn(f"effort {eff} is clamped to 'high' for {spec}")
 
     budget = Budget(
         deadline=(time.monotonic() + cfg["max_minutes"] * 60) if cfg["max_minutes"] else None,
@@ -1129,30 +1659,42 @@ def run(cfg: dict[str, Any]) -> int:
             iter_dir.mkdir(parents=True, exist_ok=True)
 
             # ---- AUDIT -------------------------------------------------------
-            log("  [AUDIT]")
-            audit = call_model(
-                cfg["critic_model"],
-                critic_system,
-                build_critic_user(
-                    mode="AUDIT",
-                    iteration=iteration,
+            # The bookkeeping below is idempotent (score_history dedupes, the
+            # baseline and best-score updates are guarded), so replaying a
+            # cached audit lands the state exactly where the aborted run left it.
+            resumed = pending if pending and pending.iteration == iteration else None
+            if resumed:
+                log("  [AUDIT] cached — reusing the completed audit, no request sent")
+                audit_text = resumed.audit_text
+                audit_metrics = resumed.metrics
+            else:
+                log("  [AUDIT]")
+                audit = call_model(
+                    cfg["critic_model"],
+                    critic_system,
+                    build_critic_user(
+                        mode="AUDIT",
+                        iteration=iteration,
+                        cfg=cfg,
+                        inputs=inputs,
+                        research_prompt=research_prompt,
+                        prior_findings=prior_findings,
+                        state=state,
+                    ),
+                    max_tokens=int(cfg["critic_max_tokens"]),
+                    effort=cfg["critic_effort"],
                     cfg=cfg,
-                    inputs=inputs,
-                    research_prompt=research_prompt,
-                    prior_findings=prior_findings,
-                    state=state,
-                ),
-                max_tokens=int(cfg["critic_max_tokens"]),
-                effort=cfg["critic_effort"],
-                cfg=cfg,
-                budget=budget,
-                label="AUDIT",
-            )
-            (iter_dir / "audit.md").write_text(audit.text, encoding="utf-8")
-            audit_metrics = parse_metrics(audit.text)
-            (iter_dir / "audit-metrics.json").write_text(
-                json.dumps(asdict(audit_metrics), indent=2) + "\n", encoding="utf-8"
-            )
+                    budget=budget,
+                    label="AUDIT",
+                    iteration=iteration,
+                    artifact_dir=iter_dir,
+                )
+                audit_text = audit.text
+                (iter_dir / "audit.md").write_text(audit_text, encoding="utf-8")
+                audit_metrics = parse_metrics(audit_text)
+                (iter_dir / "audit-metrics.json").write_text(
+                    json.dumps(asdict(audit_metrics), indent=2) + "\n", encoding="utf-8"
+                )
 
             words = word_count(research_prompt)
             if state.baseline_score is None:
@@ -1192,7 +1734,11 @@ def run(cfg: dict[str, Any]) -> int:
                 log(f"  stopping: {stop}")
                 break
 
-            recommendations = extract_section(audit.text, "G", "H")
+            # On a resumed iteration prefer the file on disk: it is what the
+            # aborted run was about to apply, and it may have been hand-pruned.
+            recommendations = (
+                resumed.recommendations if resumed else extract_section(audit_text, "G", "H")
+            )
             if not recommendations or "REC-" not in recommendations:
                 state.stop_reason = "5 diminishing returns (audit advanced no recommendations)"
                 state.iterations.append(record)
@@ -1214,13 +1760,15 @@ def run(cfg: dict[str, Any]) -> int:
                     iteration=iteration,
                     research_prompt=research_prompt,
                     recommendations=recommendations,
-                    audit_verdict=extract_section(audit.text, "A", "B") or "",
+                    audit_verdict=extract_section(audit_text, "A", "B") or "",
                 ),
                 max_tokens=int(cfg["applier_max_tokens"]),
                 effort=cfg["applier_effort"],
                 cfg=cfg,
                 budget=budget,
                 label="APPLY",
+                iteration=iteration,
+                artifact_dir=iter_dir,
             )
             (iter_dir / "apply.md").write_text(applied.text, encoding="utf-8")
 
@@ -1253,7 +1801,7 @@ def run(cfg: dict[str, Any]) -> int:
             prior_findings = "\n\n".join(
                 [
                     f"## Iteration {iteration} audit — sections A and G",
-                    extract_section(audit.text, "A", "B") or "",
+                    extract_section(audit_text, "A", "B") or "",
                     recommendations,
                     f"## Iteration {iteration} change log from the implementer",
                     change_log,
@@ -1289,6 +1837,8 @@ def run(cfg: dict[str, Any]) -> int:
                 cfg=cfg,
                 budget=budget,
                 label="VERIFY",
+                iteration=iteration,
+                artifact_dir=iter_dir,
             )
             (iter_dir / "verify.md").write_text(verify.text, encoding="utf-8")
             verify_metrics = parse_metrics(verify.text)
@@ -1414,6 +1964,41 @@ def write_summary(
             )
         )
 
+    calls_table = ""
+    calls_file = run_dir / "calls.jsonl"
+    if calls_file.exists():
+        calls = [json.loads(l) for l in calls_file.read_text().splitlines() if l.strip()]
+        lines = [
+            "",
+            "## Model calls",
+            "",
+            "| Iter | Call | Outcome | Time | Out tok | Reasoning | Cost |",
+            "|---:|---|---|---:|---:|---:|---:|",
+        ]
+        for r in calls:
+            out = r.get("output_tokens") or 0
+            reasoning = r.get("reasoning_tokens") or 0
+            if reasoning and out:
+                hidden_cell = f"{reasoning:,} ({reasoning / out:.0%})"
+            elif out:
+                # Anthropic does not break out thinking tokens; the gap against a
+                # rough visible estimate is not a measurement, so don't print one.
+                hidden_cell = "not reported"
+            else:
+                hidden_cell = "—"
+            cost_cell = (
+                f"${r.get('cost_usd', 0):.2f}" if r.get("priced", True) else "unpriced"
+            )
+            lines.append(
+                f"| {r.get('iteration', '—')} | {r['label']} | {r['outcome']} | "
+                f"{fmt_duration(r.get('seconds', 0))} | {out:,} | "
+                f"{hidden_cell} | {cost_cell} |"
+            )
+        wasted = sum(r.get("seconds", 0) for r in calls if r["outcome"] in ("error", "empty"))
+        if wasted:
+            lines += ["", f"{fmt_duration(wasted)} was spent on attempts that failed and were retried."]
+        calls_table = "\n".join(lines) + "\n"
+
     summary = f"""# Critic-loop run {run_dir.name}
 
 - Critic model: `{cfg['critic_model']}` (effort {cfg['critic_effort']})
@@ -1431,6 +2016,7 @@ def write_summary(
 
 {chr(10).join(rows)}
 
+{calls_table}
 ## Score history
 
 {state.score_history}
@@ -1443,7 +2029,8 @@ def write_summary(
 
 Per iteration: `audit.md`, `audit-metrics.json`, `recommendations.md`, `apply.md`,
 `change-log.md`, `prompt-after.md`, `verify.md`, `verify-metrics.json`.
-Run level: `prompt-before.md`, `prompt-final.md`, `state.json`, `config.json`.
+Run level: `prompt-before.md`, `prompt-final.md`, `state.json`, `config.json`,
+`calls.jsonl` (one line per model attempt, including ones that failed).
 
 Resume this run with `--resume {rel(run_dir)}`.
 """
