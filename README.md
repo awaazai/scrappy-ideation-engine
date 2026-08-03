@@ -5,8 +5,8 @@ A deep-research prompt system that generates and evaluates startup pivot ideas.
 You give it a structured description of your company. It generates a wide set of
 opportunity territories, screens them, researches the survivors against nine
 specialist SOPs, scores them on a fixed rubric, red-teams its own conclusions,
-and returns a ranked shortlist with citations, kill criteria, and the cheapest
-next experiment for each idea.
+and returns a ranked shortlist as standalone executive summaries — each with
+citations, kill criteria, and the cheapest next experiment.
 
 It is a **screen**, not a business-plan generator. The output is meant to help
 you decide what to investigate, not to tell you what to build.
@@ -29,11 +29,20 @@ constraints designed to prevent exactly that:
 - **Internal evidence must be supplied, not assumed.** The model may not invent
   interviews, usage data, pilots, or customer quotes. If you did not paste it,
   it does not exist.
-- **Scores are locked before ranking.** The model scores from a frozen evidence
-  packet, with the target count and preferred candidate hidden from the scoring
-  step, then ranks. Not the other way round.
+- **Scores are locked before ranking, then thrown away.** The model scores from a
+  frozen evidence packet, with the target count and preferred candidate hidden
+  from the scoring step, then gates, then ranks — not the other way round. The
+  scores never reach the output; they exist to order candidates, not to persuade
+  you with a number.
+- **Three dimensions outrank the rest.** Funded pain, a nameable buyer who can
+  sign, and a real distribution channel. Fail any one and the idea is out no
+  matter how good the market looks — which is the specific failure this is built
+  to prevent.
 - **Rejected candidates stay visible.** The funnel is auditable. You can see
-  what was thrown away and why.
+  what was thrown away and why, including candidates that got full research and
+  still died.
+- **It delivers fewer than you asked for rather than padding.** If only two
+  candidates clear the gate, you get two and a disclosure, not three.
 - **Interaction is front-loaded, then it runs clean.** Three checkpoints, all
   before research starts: what it is missing about you, what your advantages
   actually are, and the plan it intends to execute. Each one arrives with a
@@ -59,13 +68,18 @@ Phase 2  Research plan                    → domains, decisive questions, budge
 Phase 3  Divergent generation             → max(12, 4N) territories, locked
 Phase 4  Light screening                  → ≤ 2N carried forward, others rejected with reasons
 Phase 5  Targeted research                → 7 SOPs applied per surviving territory
-Phase 6  Evidence-first scoring           → locked packets, scored /48
-Phase 7  Red-team review                  → strongest case against each finalist
+Phase 6  Evidence-first scoring           → locked packets, scored internally,
+                                            priority gate applied before ranking
+Phase 7  Red-team review                  → strongest case against each finalist;
+                                            may downgrade a rating into elimination
       │
       ▼
-Run summary · advantage summary · opportunity funnel · all-candidate score
-table · N finalist idea cards · score detail · recommendation
+00-process-memo.md   the audit trail — funnel, comparison table, rejects
+01…N-<idea-slug>.md  one self-contained executive summary per finalist
 ```
+
+Scores are a selection instrument, not output. They never appear in the
+documents — see [Reading the output](#reading-the-output).
 
 `N` is the number of finalists you ask for. It drives everything else: the
 research budget is `N × 60 minutes`, divergence generates at least
@@ -362,34 +376,112 @@ actual depth by the source count and specificity in the output.
 
 ## Reading the output
 
-A run returns seven sections. Read them in this order:
+A run returns `N + 1` documents, each preceded by a `FILE:` line so you can split
+them apart:
 
-1. **A — Run summary.** Start here. It lists limitations, unresearched
-   categories, and deviations. If this section is thin or missing, the run was
+```
+00-process-memo.md      one page, auditability not persuasion
+01-<idea-slug>.md       strongest finalist
+02-<idea-slug>.md       …in recommendation order
+```
+
+Each executive summary is 1,200–1,800 words and **fully self-contained** — no
+"see the process memo", no "as in Idea 2". You can forward one to a co-founder
+without the rest.
+
+### No scores, one exception
+
+The scorecard is a selection instrument. Scoring happens internally in Phase 6
+and is never published: no scores, score tables, criterion names, or point totals
+appear anywhere in the output. If you see `pain severity: 4/5`, the run broke its
+own contract.
+
+The exception is the three **priority dimensions**, which are meant to be visible:
+
+| | |
+|---|---|
+| **P1** Pain severity | Is the customer already paying to solve this? |
+| **P2** ICP and buying power | Can the buyer be named, listed, reached, and can they sign? |
+| **P3** Distribution and GTM | Is there a named channel with an evidenced cycle time that scales? |
+
+Each is rated **Strong**, **Adequate**, **Weak**, or **Unknown** — qualitative
+judgments, rated on their weakest required component rather than an average.
+They govern selection through the **priority gate**: a candidate is disqualified
+as a finalist if it is Weak on any one dimension, Unknown on two or more, or
+below Strong on all three while also carrying a below-median internal total. A
+strong market, moat, or founder-fit story does not override the gate — preventing
+exactly that promotion is why it exists.
+
+### Read it in this order
+
+**In the process memo:**
+
+1. **Priority comparison table.** The fastest read in the whole output: every
+   researched candidate, finalist or not, with its P1/P2/P3 ratings, whether it
+   reuses existing assets, and either Finalist or the dimension that killed it.
+   Start here and you know the shape of the run in thirty seconds.
+2. **Run summary.** Resolved `N` and `PROX`, phases completed, SOPs applied,
+   limitations, unresearched categories, deviations. If this is thin, the run was
    shallow and the rest is not worth reading carefully.
-2. **C — Opportunity funnel.** Check that divergence actually happened: at least
-   `max(12, 4N)` territories, with a one-line rejection reason for each cut.
-3. **D — All-candidate score table.** Including the losers. Their presence is
-   the evidence that scoring was not reverse-engineered from the shortlist.
-4. **E — Finalist idea cards.** Ten decision fields each. Field 9 (biggest kill
-   risk) and field 10 (recommended first test) are the ones that matter.
-5. **F — Score detail.** Every score carries its evidence status and the fact
-   that would lower it. Spot-check the 4s and 5s.
-6. **B**, **G** — advantage summary and recommendation.
+3. **Opportunity funnel.** Check divergence actually happened: at least
+   `max(12, 4N)` raw territories — `max(16, 5N)` at `PROX` 4–5 — each tagged
+   `reuses-assets` or `no-reuse`, with a one-line reason for every elimination.
+4. **Researched but rejected**, and **priority shortfall** if present. The
+   rejects are where the run proves it was not reverse-engineered from a
+   shortlist. The shortfall item appears only when fewer than `N` candidates
+   cleared the gate — delivering fewer is the correct behaviour, and backfilling
+   would not be.
+5. **Proximity effect** and **checkpoint record.** What the setting did to the
+   finalist set, and what you were asked versus what you supplied.
 
-**Quality checks before you trust a run:**
+**Then, in each executive summary,** fifteen sections. §1 is a 100–150-word
+abstract you can legitimately stop at. These carry the decision:
+
+- **§2 Priority read** — the three ratings as a scannable strip, plus which one
+  is the binding constraint. Read this before the argument.
+- **§3 Problem** and **§4 Solution** — the longest sections deliberately. §3 must
+  state what the customer already spends and out of which budget, or say plainly
+  that no spend evidence was found and the pain is unproven.
+- **§12 Risks and what would kill this** — the pivotal assumption and observable
+  kill thresholds, not vibes.
+- **§13 First test** — one behavioral experiment with pass/fail thresholds set in
+  advance, aimed at the *weakest* priority dimension. Behavioral means the
+  customer does something costly: pays, signs, commits time, shares data.
+
+Then **§9 Market** (bottom-up only), **§10 Competition**, **§11 Team fit and
+moat**, **§14 Open questions**, **§15 Sources**. Finish with the process memo's
+**sequencing recommendation** — validation order, the assumption the finalists
+share, and the fastest test across the set.
+
+### Quality checks before you trust a run
 
 - Does the checkpoint record match what you actually answered, and does it list
   the assumptions adopted where you said nothing? On an unattended run this is
   the only place those assumptions surface.
-- Is the advantage map in the output the version you confirmed at Checkpoint 2?
-  A map that has quietly grown new advantages means it was revised after locking.
+- Is the advantage map the version you confirmed at Checkpoint 2? A map that has
+  quietly grown new advantages means it was revised after locking.
+- **Did any score leak?** A criterion name or a `4/5` anywhere means Phase 6
+  bled into the output, and the scorecard-free discipline was not held.
+- **Is any finalist Weak on a priority dimension, or Unknown on two?** That is a
+  gate failure — the candidate should have been eliminated, not shipped.
+- Does every `Strong` rating survive its own evidence? P1 needs a *named*
+  economic signal — a budget line, vendor spend, headcount cost, quantified
+  rework, documented internal build. Sentiment caps at Adequate. P2 needs the
+  list-building method, the access path, *and* budget authority, all evidenced.
+  P3 needs a named channel and a sourced cycle-time basis.
+- Could you actually build a list of 100 named accounts from the sources §5
+  cites? Name the registry, directory, marketplace, or dataset — "mid-market ops
+  teams" and one warm introduction are the two most common failures here.
+- Is every market size bottom-up (reachable customers × annual revenue), and does
+  its customer count reconcile with §5's list-building method? Where they
+  disagree, the smaller number should govern.
 - Are `Verified` claims actually cited, and do the citations resolve?
-- Is every market size bottom-up (customers × spend), not a market-report figure?
-- Does any Pain Severity above 3 cite real spend, budget, or labor cost?
-- Does any Founder–Market Fit above 3 cite something from `company-info.md`?
-- Is Early Validation marked `Not yet scored` where you supplied no evidence?
-  If the model scored it anyway, discard the run.
+- Does any claim of customer interest or validation trace to something *you*
+  supplied? The engine cannot generate this. Invented interviews, pilots, or
+  quotes mean discard the run.
+- At `PROX` 4–5, does §11 lead with the honest execution gap rather than a
+  manufactured fit narrative? Founder fit is excluded from selection at those
+  levels, so a warm fit story there is a tell.
 - Does at least one finalist include a documented prior-attempt analysis?
 
 That last one is the most commonly skipped requirement, and the most useful.
@@ -447,8 +539,16 @@ each change achieved its intent rather than just adding text. Separating the
 three roles matters: a single pass that scores and edits at once marks its own
 work, and the score rises whether or not the prompt improved.
 
+Keys come from the environment: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and
+`GEMINI_API_KEY` (or `GOOGLE_API_KEY`). You need one per provider you actually
+name in `--critic-model` / `--applier-model`. Either export them, or copy
+`.env.example` to `.env` in the project root — the script loads that file at
+startup and never overrides a variable you have already exported, so an inline
+`ANTHROPIC_API_KEY=... ./scripts/critic_loop.py` still wins for a single run.
+`.env` is gitignored.
+
 ```bash
-export ANTHROPIC_API_KEY=...     # or OPENAI_API_KEY / GEMINI_API_KEY
+cp .env.example .env && $EDITOR .env    # or: export ANTHROPIC_API_KEY=...
 
 # one audit, no edits — start here
 ./scripts/critic_loop.py --audit-only
@@ -533,11 +633,16 @@ The rubric encodes opinions. Some will not be yours.
   revenue-per-customer assumption. If it does not match your business, change
   the bands in both the master prompt and
   [scrappy-idea-scorecard.md](templates/scrappy-idea-scorecard.md), and adjust
-  the 48-point maximum.
+  the core maximum — 48 at `PROX` 3, 53 at `PROX` 1–2 where founder fit is
+  doubled, 43 at `PROX` 4–5 where it is excluded from the total.
 - **The $100M revenue bar** appears in the market-size SOP and the brief. Lower
   it if you are not building for venture scale.
-- **Two-thirds adjacent** suits a company with real assets to reuse. A
-  pre-product team should raise the ambitious share.
+- **The priority gate is deliberately blunt.** One Weak dimension kills a
+  candidate outright, whatever else it has going for it. If you would rather see
+  those candidates and judge for yourself, loosen the gate in Phase 6 — but
+  expect the attractive-market, no-buyer idea to come back.
+- **`PROX` defaults to 3, two-thirds adjacent**, which suits a company with real
+  assets to reuse. A pre-product team should run 4 or 5.
 - **Add an SOP** by writing a `research-*.md` file with the same frontmatter and
   output-contract shape as the existing nine, then adding a row to the
   Research-SOP routing table and a numbered step in Phase 5.
@@ -556,15 +661,19 @@ but a mismatch produces inconsistent scoring.
   modes and headless runs cannot hold them, so those paths run with the drafted
   assumptions. That is a real quality cost: Checkpoint 2 is your only chance to
   delete an advantage the model believes you have and does not.
-- **The engine cannot validate anything.** It designs experiments; it never runs
-  them. Every Early Validation score must come from you.
+- **The engine cannot validate anything.** It designs the first test; it never
+  runs it. Any evidence of real customer pull has to come from you.
 - **Output quality is bounded by `company-info.md`.** A vague input file
-  produces a run full of `Unknown` and capped scores — correctly, but uselessly.
+  produces a run full of `Unknown`, capped internal scores, and `Unknown`
+  priority ratings — correctly, but uselessly. `Unknown` on two dimensions fails
+  the gate, so a thin input file can legitimately produce fewer than `N`
+  finalists, or none.
 - **Model-dependent.** Long-context models with genuine web search do well.
   Models without browsing will produce confident, uncited, unusable output.
-- **This is a screen.** Finalist cards are ten fields, deliberately. Expanding
-  one into [scrappy-idea-brief.md](templates/scrappy-idea-brief.md) is a
-  separate, later, human-driven pass.
+- **This is a screen.** An executive summary is 1,200–1,800 words and stops at
+  the first test. Expanding one into
+  [scrappy-idea-brief.md](templates/scrappy-idea-brief.md) is a separate, later,
+  human-driven pass.
 
 ---
 
