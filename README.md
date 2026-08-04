@@ -616,10 +616,14 @@ reading assignment.
 
 ```bash
 claude "Read prompts/idea-research-prompt.md and use it as the governing \
-instructions. Research the idea in briefs/<idea>.md. Use company-info.md as \
-the only source of internal evidence. Complete all three passes. Write the \
-report to runs/\$(date +%Y-%m-%d)-<idea>-research.md"
+instructions. Research the idea in briefs/<idea>.md. Complete all three \
+passes. Write the report to runs/\$(date +%Y-%m-%d)-<idea>-research.md"
 ```
+
+Unlike the screen and the brief expansion, this pass does **not** take
+`company-info.md`. All three criteria are settled from public sources; nothing
+here is graded against what you know about yourself. That is deliberate — the
+question is whether the opportunity is real, not whether you are suited to it.
 
 The three passes — broad, scoped, counter-factual — are not optional. The third
 searches only for evidence that contradicts the first two, because a model that
