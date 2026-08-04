@@ -11,6 +11,11 @@ citations, kill criteria, and the cheapest next experiment.
 It is a **screen**, not a business-plan generator. The output is meant to help
 you decide what to investigate, not to tell you what to build.
 
+Two passes follow it, each on a narrower set: a summary becomes a full brief,
+and a brief you commit to gets researched to a go/no-go with a machine-checked
+evidence trail. See [Expanding a finalist into a brief](#expanding-a-finalist-into-a-brief)
+and [Researching a chosen idea](#researching-a-chosen-idea).
+
 ---
 
 ## Why this exists
@@ -129,6 +134,7 @@ instruction. That record is how you audit a run you did not watch.
 prompts/
   pivot-idea-research-prompt.md    the governing prompt — this is the engine
   brief-expansion-prompt.md        expands one finalist summary into a full brief
+  idea-research-prompt.md          researches one committed brief to a go/no-go
   critic-research-prompt.md        audits and improves the prompt itself
   critic-sops-prompt.md            audits and improves the SOPs below
 sops/
@@ -149,6 +155,11 @@ scripts/
   bundle.sh                        collect everything into build/ for upload
   critic_loop.py                   run the critic against the prompt on a loop
   critic-loop.example.toml         configuration for the loop
+  check_report.py                  mechanical checker for go/no-go reports
+  test_check_report.py             its self-check
+docs/superpowers/specs/
+  2026-08-04-idea-research-spec.md  go/no-go format and acceptance criteria
+briefs/                            finalists you selected and expanded
 runs/                              your saved outputs (gitignored)
 ```
 
@@ -566,6 +577,84 @@ asked for once and the run proceeds without it if you don't have it.
 
 Then there is one checkpoint, before writing: the gap register and the research
 plan. `skip checkpoints` waives that one as drafted, same as the engine.
+
+---
+
+## Researching a chosen idea
+
+The brief is the commitment document. Once you have committed,
+[idea-research-prompt.md](prompts/idea-research-prompt.md) researches that one
+idea and returns a go/no-go.
+
+**It is a test, not a survey.** The verdict rests on four criteria, and each one
+carries a statement that specific evidence could disprove plus a status of
+`Survived` / `Died` / `Contested` / `Untested`. A finding that cannot come back
+false does not belong in the report.
+
+| Criterion | The gate it has to pass |
+|---|---|
+| **ICP** | **The 20-company test.** Cannot name twenty real companies matching the ICP? It is a category, not a customer. Stop and fix it before researching anything else |
+| **Market size** | Top-down and bottom-up both required. Diverge by more than ~10× and one of them is measuring something else |
+| **Pain** | The workaround test. If they live with it, pain is green however loud the online complaining. Unprompted beats asked-about |
+| **Team fit** | **The 3-meeting test.** Cannot name three people in the ICP who would take a meeting this week? The channel is unbuilt, and its construction cost belongs in the timeline |
+
+Two rules that will annoy you, which is why they are rules. **Pain can never be
+marked `Survived` from desk research alone** — only a conversation moves it
+there. And under **the runway rule**, an idea whose first payment lands after
+the runway ends is `Died`, not a risk bullet.
+
+Deliberately out of scope: competitive landscape, platform and technical
+feasibility, prior attempts, regulatory exposure. Those get a later pass on
+whatever survives. They are real research areas, but they do not decide the
+go/no-go, and putting them first buys coverage at the cost of depth on the four
+things that do.
+
+### Running it
+
+Fill in the Run configuration block first — the decision the report informs, the
+geography, and the data window. A report without a decision attached is a
+reading assignment.
+
+```bash
+claude "Read prompts/idea-research-prompt.md and use it as the governing \
+instructions. Research the idea in briefs/<idea>.md. Use company-info.md as \
+the only source of internal evidence. Complete all three passes. Write the \
+report to runs/\$(date +%Y-%m-%d)-<idea>-research.md"
+```
+
+The three passes — broad, scoped, counter-factual — are not optional. The third
+searches only for evidence that contradicts the first two, because a model that
+has just built a case is anchored against disconfirming it. If it finds nothing,
+that is a warning sign, not a result.
+
+### Checking the report
+
+```bash
+./scripts/check_report.py runs/2026-08-04-<idea>-research.md > review.md
+```
+
+Exits 0 when every mechanical check passes, 1 otherwise. It reads the report's
+YAML front-matter and parses its tables; no network calls, and no install step
+if you have [uv](https://docs.astral.sh/uv/).
+
+The acceptance criteria are split three ways by who can check them — `[S]` a
+script, `[J]` a model, `[H]` a person. `check_report.py` runs every `[S]` check
+and **prints the `[J]` and `[H]` ones it did not run** at the end of every
+report. That list is not decoration: a checker that shows only what it caught
+reads as "this is fine", and the criteria it cannot reach quietly stop
+happening.
+
+Structure is the easy half. A report can pass every mechanical check and still
+be fabricated — well-formed tables, valid grades, invented sources. The `[J]`
+judge that would catch that is specified but **not yet built**.
+
+Failures are reported, never repaired. Nothing regenerates automatically — you
+read the review and decide.
+
+Run `./scripts/test_check_report.py` to verify the checker itself.
+
+The full format and every acceptance criterion are in
+[the spec](docs/superpowers/specs/2026-08-04-idea-research-spec.md).
 
 ---
 
