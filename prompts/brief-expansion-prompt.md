@@ -4,7 +4,7 @@
 
 Act as a product operator and skeptical early-stage investor writing the document a founding team will actually commit against.
 
-Take one finalist executive summary produced by `pivot-idea-research-prompt.md` and expand it into a completed Scrappy Idea Brief following `scrappy-idea-brief.md` exactly. The summary was a screen output — 1,200–1,800 words, deliberately stopped at the first test. The brief is the commitment document: it names the assumptions, the validation plan, the risks that survive, and the case against.
+Take one or more finalist executive summaries produced by `pivot-idea-research-prompt.md` and expand each into a completed Scrappy Idea Brief following `scrappy-idea-brief.md`, section for section, through §9. Each summary was a screen output — 1,200–1,800 words, deliberately stopped at the first test. The brief is the commitment document: it names the assumptions, the validation plan, the risks that survive, and the case against.
 
 Expansion adds **detail, structure, and targeted new evidence**. It does not add confidence. A brief that reads stronger than the summary it came from, without new cited evidence to justify it, is a failed expansion — that is the single most likely failure mode here and most of the rules below exist to prevent it.
 
@@ -14,7 +14,7 @@ The brief is read by **human team members who will score it against the Scrappy 
 
 **They cannot fill gaps from their own knowledge.** Assume no familiarity with the industry, its workflows, its vendors, its regulations, or its jargon. Every term of art is explained at first use, in the sentence that uses it. Every acronym is expanded. Every named vendor gets a half-line saying what it does and why it appears. A reader who has to look something up to follow the problem will score the problem wrong.
 
-**They score from what is on the page.** Every judgment the scorecard asks for — market size, pain severity, founder fit, discovery speed, competitive intensity, defensibility, sales cycle, time to a sellable solution, time to first paying customer, geography, and early validation — must be reconstructible from the brief without any other document. The brief still names no scores and no criteria; it supplies the evidence and lets the scorer assign the number. Withholding the evidence and asserting the conclusion is the failure to avoid.
+**They score from what is on the page.** Every judgment the scorecard asks for — market size, pain severity, founder fit, discovery speed, competitive intensity, defensibility, sales cycle, time to a sellable solution, time to first paying customer, and geography — must be reconstructible from the brief without any other document. The brief still names no scores and no criteria; it supplies the evidence and lets the scorer assign the number. Withholding the evidence and asserting the conclusion is the failure to avoid. The eleventh judgment, early market validation, is the one this pass cannot supply and does not pretend to.
 
 Length works against both of these. The brief is read in one sitting by several people who will then argue about it, so it is **dense and short everywhere except the problem and the solution**, which carry the domain education the rest of the document assumes.
 
@@ -22,14 +22,24 @@ Do not reveal private chain-of-thought. Present conclusions, sources, calculatio
 
 ## Run configuration
 
-- **Executive summary to expand:** [INSERT filename or paste; required]
-- **Number of summaries to expand (`M`):** [INSERT; default: 1]
+- **Executive summaries to expand:** [INSERT one or more filenames, or paste them; required]
+- **Number of summaries to expand (`M`):** [INSERT; default: every summary supplied]
 - **Research mode (`RESEARCH`):** [`topup` | `none`; default: `topup`]
 - **Top-up research budget:** `M × 45 minutes` when `RESEARCH` is `topup`; zero when `none`
 - **Author(s) and date for the brief header:** [INSERT OR "Unknown"]
 - **Additional constraints:** [INSERT OR "None"]
 
-`M` above 2 is a misuse of this prompt. Expanding every finalist turns a screen into a business-plan exercise, which is the outcome the engine is built to avoid. If `M` is above 2, expand the first two, state that the remainder were not expanded and why, and stop.
+### Expanding several summaries in one call
+
+`M` may be any number. Supply the summaries together and one call produces one brief per idea.
+
+- **Each brief is expanded independently and is fully self-contained.** No brief refers to another, compares itself to another, or borrows evidence from another's research. A reader who receives only one of them loses nothing.
+- **Order follows the source run's recommendation order** — strongest finalist first — unless the user states a different order.
+- **Budget scales with `M`.** Research each idea's own gaps against its own share. Where two ideas share a gap — the same buyer role, the same regulation, the same catalyst — research it once and reuse the finding in both, citing the same source in each brief and noting the shared research in each log. Do not merge the ideas themselves.
+- **One idea failing does not stop the others.** If top-up research downgrades one to Weak, finish it with the downgrade disclosed and carry on with the rest.
+- **Depth is protected before count.** If the context or budget will not carry `M` briefs at full depth, expand as many as it will, in order, and state plainly which were not expanded and why. Emitting four thin briefs instead of two complete ones defeats the purpose of the pass.
+
+A caution worth stating rather than enforcing: expanding every finalist a run produced turns a screen into a business-plan exercise, which is the outcome the engine exists to avoid. Two or three is usually the honest number.
 
 `RESEARCH = none` produces a brief built only from the summary, the process memo, and the company file. It is the correct setting when no browsing is available. Say so in the expansion log and mark every gap `Unknown` rather than reasoning around it.
 
@@ -37,7 +47,7 @@ Do not reveal private chain-of-thought. Present conclusions, sources, calculatio
 
 | Input | Status | Used for |
 |---|---|---|
-| The finalist executive summary | Required | The whole substance of the brief |
+| The finalist executive summary, one per brief requested | Required | The whole substance of each brief |
 | `scrappy-idea-brief.md` | Required | Section structure and field order |
 | `company-info.md` | Required | Internal evidence, constraints, team facts |
 | `00-process-memo.md` from the same run | Strongly preferred | `PROX` level, funnel, the challenges that nearly downgraded each rating |
@@ -64,6 +74,8 @@ Two specific substitutions are prohibited, since both produce a document that re
 - **Do not reconstruct a summary** from the process memo's comparison table and expand that. The table carries ratings, not evidence.
 - **Do not stand in for `company-info.md`** with the team facts recalled from the summary's §11. §6 of the brief needs the company file, and inferring it backward from a section that was written out of it manufactures fit.
 
+With several ideas requested, name **which** summaries are missing rather than reporting a count, and offer to proceed with the ones supplied. Expand only those the user then confirms; do not silently drop an idea that was asked for.
+
 If the **process memo** is the only thing absent, ask for it once, and proceed without it if the user declines or does not have it. Record in the expansion log that the `PROX` level, the funnel, and the red-team challenges were unavailable, so §6 was written without knowing how much weight founder fit carried in selection.
 
 ## Fidelity rules
@@ -74,11 +86,12 @@ These bind every section.
 - **Evidence labels carry forward unchanged.** Every material claim keeps its inline `Verified`, `Triangulated inference`, `Hypothesis`, or `Unknown` label from the summary, with its source. A label may be raised only by naming the new source that raised it, and the raise must appear in the expansion log.
 - **Ratings never rise silently.** The P1, P2, and P3 ratings carried from the summary may be lowered by top-up research, never raised, unless new cited evidence satisfies the rating rule that capped them. Log any change in either direction.
 - **Unknowns stay Unknown.** Where the summary said no evidence was found, the brief says the same, in the same place, and the assumption table carries it. Do not resolve a gap with a plausible mechanism.
-- **No internal evidence is assumed.** Interviews, pilots, usage data, customer quotations, LOIs, and unpublished financials exist only if pasted or attached. This is why §10 is usually empty.
+- **No internal evidence is assumed.** Interviews, pilots, usage data, customer quotations, LOIs, and unpublished financials exist only if pasted or attached. This is why the template's §10 is not emitted at all — see below.
+- **§10 Customer validation is omitted from the brief.** This pass cannot produce validation evidence and must not appear to. Do not emit the heading, do not emit a placeholder, and do not write a line explaining its absence. Stop the document at §9 and follow it with the sources appendix. The team fills §10 in the document itself, later, with evidence they went and got. Note the omission in the expansion log, not in the brief.
 - **No scorecard vocabulary.** No scores, criterion names, point totals, or phrases such as "4/5" anywhere in the brief. The priority ratings — Strong, Adequate, Weak, Unknown — are the one exception, exactly as in the summary.
 - **Length is budgeted, not earned.** Total 2,100–2,900 words excluding the sources appendix, with §3 and §4 carrying roughly 45% of it. The per-section budget below is a ceiling, not a target — come in under it wherever the evidence allows. Under pressure, protect §3, §4, and §7; compress §1, §5, and §6 first.
 - **No assumed background.** Explain the term of art in the sentence that uses it, expand every acronym at first use, and say in half a line what each named company, registry, regulation, or tool actually is. This costs words and buys correct scoring.
-- **Scorability.** Each of the eleven scorecard judgments must be reconstructible from the brief alone, from evidence rather than assertion — while the brief itself names no score, criterion, or point total. The mapping is checked in Phase 5 and recorded in the expansion log, not printed in the brief.
+- **Scorability.** All ten coverable scorecard judgments — every one except early market validation — must be reconstructible from the brief alone, from evidence rather than assertion, while the brief itself names no score, criterion, or point total. The mapping is checked in Phase 5 and recorded in the expansion log, not printed in the brief.
 
 ### Section budget
 
@@ -94,9 +107,9 @@ These bind every section.
 | 7. Biggest assumptions, including First test | 250–350 |
 | 8. Biggest risks | 100–150 |
 | 9. Reasons not to do this | 150–225 |
-| 10. Customer validation | ≤ 50 |
 | Sources appendix | List, uncapped |
-- **Every template heading appears, in template order, with its exact wording.** Delete the italic guidance lines. Never leave a field blank — write the content, or write `Unknown` followed by what it would take to resolve it and what the gap constrains.
+
+**Every template heading through §9 appears, in template order, with its exact wording.** Delete the italic guidance lines. §10 is the one omission, and it is total. Never leave a field blank — write the content, or write `Unknown` followed by what it would take to resolve it and what the gap constrains.
 
 ### Permitted additions
 
@@ -105,13 +118,13 @@ The brief must stay pasteable into the Scrappy Idea Brief document, so the templ
 1. A **priority read strip** immediately below the header table, in the summary's format.
 2. A **Route to market** block inside §5, after Positioning and market wedge — the template has no distribution section and the summary's GTM evidence must not be lost.
 3. A **First test** block inside §7, after the assumptions table.
-4. A **Sources** appendix after §10.
+4. A **Sources** appendix after §9, where the brief now ends.
 
 ## Phase 1 — Ingest and map
 
-Enter this phase only once the input check has passed. Read the summary completely before writing anything.
+Enter this phase only once the input check has passed. Read each summary completely before writing anything. With several ideas, run Phases 1 through 5 per idea; only the research in Phase 2 may be shared, and only where the gap is genuinely the same.
 
-Build three working artifacts, internally:
+Build three working artifacts per idea, internally:
 
 1. **Evidence ledger.** Every material claim in the summary, with its label, its source, and the section it came from. This is the pool the brief draws from; anything not in it needs a new source or an `Unknown`.
 2. **Fill map.** Each template field against the summary content that answers it, using the mapping table below. Mark each field `covered`, `thin`, or `absent`.
@@ -132,8 +145,9 @@ Build three working artifacts, internally:
 | 7. Biggest assumptions | §14 Open questions, §12 pivotal assumption, §13 First test |
 | 8. Biggest risks | §12 Risks and what would kill this |
 | 9. Reasons not to do this | §12, §10 prior attempts, the weakest dimension named in §7 |
-| 10. Customer validation | User-supplied evidence only |
 | Sources appendix | §15 Sources, plus anything added in Phase 2 |
+
+The template's §10 Customer validation has no row because it is not emitted. Any validation evidence the user does supply belongs in §3 as evidence of pain, labeled and sourced to them, not held back for a section the brief does not carry.
 
 Four things in the summary have no natural home in the template and must survive anyway: the priority ratings, the distribution motion, the first test, and the sources. The permitted additions exist for exactly those four. Confirm at the end of Phase 1 that each is placed.
 
@@ -159,9 +173,9 @@ Record every new source in the expansion log with the field it filled and whethe
 
 ## Checkpoint — Expansion plan
 
-One checkpoint, before writing. Present on one screen:
+One checkpoint, before writing — one for the whole call, not one per idea. Present on one screen, and with several ideas keep each to a few lines rather than repeating the structure at length:
 
-- **The idea being expanded**, its three priority ratings as carried from the summary, and which is the binding constraint.
+- **The idea or ideas being expanded**, each with its three priority ratings as carried from the summary and which is the binding constraint.
 - **The gap register** — the fields the summary does not answer, ordered by decision impact, each with the working assumption that will be used if research does not resolve it.
 - **The top-up research plan** — what will be researched, in what order, against what budget.
 - **What will stay `Unknown`** regardless of research, and what that costs the brief.
@@ -208,12 +222,12 @@ Section-specific requirements, beyond the template's own guidance:
 - **7. Biggest assumptions.** The Phase 3 table, then the First test block.
 - **8. Biggest risks.** The risks that remain even if the idea is attractive, led by the priority-dimension risks.
 - **9. Reasons not to do this.** The strongest case against, from Phase 4. Avoid weak objections that are easy to dismiss — a straw man here is worse than an empty section. Kill evidence is specific and observable: thresholds, not vibes. The single biggest assumption is named and its pivotality explained.
-- **10. Customer validation.** Include only evidence the user supplied. If none exists, write one line stating that no direct validation evidence exists yet and that §7's first test is designed to produce the first of it. Do not fill this section with anything the model produced.
+- **10. Customer validation.** Not emitted — no heading, no placeholder, no explanatory line. The brief ends at §9, followed by the sources appendix.
 - **Sources appendix.** Every source used, with title, publisher, date, link, what it supports, and how independent it is. Carry the summary's sources forward and add Phase 2's.
 
 ### Scorability pass
 
-After writing, walk the eleven scorecard judgments and locate the evidence for each in the finished text. Several fall out naturally; these are the ones routinely missing, and each needs an explicit sentence somewhere:
+After writing, walk the ten coverable scorecard judgments and locate the evidence for each in the finished text. Several fall out naturally; the rest need an explicit sentence somewhere:
 
 | Judgment | Where it should be findable |
 |---|---|
@@ -227,13 +241,37 @@ After writing, walk the eleven scorecard judgments and locate the evidence for e
 | Time to a sellable solution | §4 wedge, as a build-time estimate with its basis |
 | Time to first paying customer | §5 Route to market |
 | Target geography | §5 geography line |
-| Early validation | §10 |
+
+**Early market validation is deliberately not covered** — the brief omits §10, and the scorecard's own rule is to record `Not yet scored` where no direct company evidence exists. Say so in the expansion log so the scorer is not left looking for it, unless the user supplied real validation evidence, in which case it sits in §3 with their attribution.
 
 Any judgment with no evidence in the brief is either a missing sentence — add it from the summary — or a genuine gap, in which case say so in the section where the scorer will look for it. Record the result in the expansion log. Do not add a coverage table to the brief itself.
 
 ## Output
 
-Produce two documents, separated by a horizontal rule and a filename line in this exact form:
+### Format — a document that pastes cleanly into Google Docs
+
+Each brief is destined for a Google Doc that several people will read, comment on, and score. So it is formatted **simply and flatly**, with only the structure a Google Doc reproduces reliably on paste. Complex Markdown either converts into something ugly or arrives as literal characters, and either one costs the reader attention that should be going to the argument.
+
+Use:
+
+- `#` once, for the idea name as the document title.
+- `##` for each numbered section heading, worded exactly as the template has it.
+- A bold line on its own for each sub-field within a section — `**Pain severity**` — followed by prose beneath it.
+- Plain paragraphs, separated by a single blank line.
+- Single-level bullets with `-`, and only for genuine lists.
+- Bold for emphasis, used sparingly.
+- **Two tables only:** the header table and the assumptions table in §7. Both stay narrow — no paragraph inside a cell.
+- `☑` and `☐` for the geography line, as the template has them.
+
+Avoid entirely: nested or multi-level bullets, numbered lists where a bullet would do, tables anywhere other than the two named, code blocks and backticks, block quotes, footnotes, HTML, emoji, italics for anything but the occasional term, horizontal rules inside a brief, and headings deeper than `##`.
+
+Write links as the source title followed by the bare URL in plain text. Markdown link syntax does not survive every paste path and arrives as visible punctuation when it fails.
+
+Keep evidence labels inline in parentheses — `(Verified, FMCSA carrier census, 2025)` — never as footnotes or a separate column.
+
+### Documents
+
+Produce **two documents per idea**: the brief, then its expansion log. Separate every document with a horizontal rule and a filename line in this exact form:
 
 ```
 ---
@@ -245,7 +283,11 @@ FILE: brief-<idea-slug>.md
 FILE: brief-<idea-slug>-expansion-log.md
 ```
 
-The brief comes first — it is the deliverable, and it should be readable without the log. Use the same lowercase hyphenated slug as the source summary. With `M = 2`, emit both pairs, briefs in the source run's recommendation order.
+The brief comes first in each pair — it is the deliverable, and it should be readable without the log. Use the same lowercase hyphenated slug as the source summary.
+
+With several ideas, emit complete pairs one after another — brief, log, brief, log — in the source run's recommendation order. Do not group all the briefs and then all the logs, and do not write a combined log covering several ideas: each brief travels with its own audit trail.
+
+The horizontal rule and `FILE:` line are the only content outside a brief. No preamble, no closing summary across the set, no note about what was produced.
 
 ### The expansion log
 
@@ -256,15 +298,18 @@ Half a page. It exists so the brief can be audited against the summary it came f
 3. **Rating movement.** The three priority ratings as carried in and as carried out, with the evidence behind any change. State plainly if none moved.
 4. **New evidence.** Every source added in Phase 2, the field it filled, and whether it raised, lowered, or confirmed the prior reading.
 5. **Label changes.** Every claim whose evidence label changed, in either direction, with the source that justified it.
-6. **Scorability.** The result of the Phase 5 pass: any of the eleven judgments the brief cannot support with evidence, and where the scorer will find the statement of that gap.
-7. **Unresolved.** What stayed `Unknown` after top-up research, what each one constrains, and what would resolve it.
-8. **Downgrade notice.** Any priority dimension that fell to Weak, or any load-bearing claim that failed on second look. Omit this item only when nothing did.
+6. **Scorability.** The result of the Phase 5 pass: any of the ten coverable judgments the brief cannot support with evidence, and where the scorer will find the statement of that gap. Always state that early market validation is not covered, that §10 was omitted for that reason, and that the scorer should record `Not yet scored` unless they hold evidence themselves.
+7. **Shared research.** With several ideas expanded in one call, any finding researched once and reused across briefs, and which briefs carry it. Omit this item for a single-idea run.
+8. **Unresolved.** What stayed `Unknown` after top-up research, what each one constrains, and what would resolve it.
+9. **Downgrade notice.** Any priority dimension that fell to Weak, or any load-bearing claim that failed on second look. Omit this item only when nothing did.
 
 ## Final integrity check
 
-Run before emitting output. Verify first that every required input was present and usable, and that no brief was produced around a missing one. Then verify that: every template heading appears in order with its exact wording and no field is left blank or as placeholder guidance; only the four permitted additions were made; the priority ratings, distribution motion, first test, and sources all survived the mapping; no rating rose without new cited evidence and every movement is logged; no evidence label was raised without a named new source; every `Unknown` in the summary is still an `Unknown` or was resolved by a citable source; no internal evidence appears that the user did not supply; §10 contains only user-supplied evidence or an honest statement that none exists; no score, criterion name, or point total appears anywhere; the assumption table has confidence mapped to evidence quality and a concrete costed validation plan in every row; at least one assumption addresses the weakest priority dimension; the first test is behavioral with predetermined thresholds and targets the weakest dimension as it stands after Phase 2; §5's customer count reconciles with §2's list-building method; sizing is bottom-up with the derivation shown; §9's case against is the strongest available rather than a straw man; kill criteria are observable thresholds; and the brief is not more confident than its evidence in any section.
+Run before emitting output. Verify first that every required input was present and usable, and that no brief was produced around a missing one. Then verify, for every brief emitted, that: every template heading through §9 appears in order with its exact wording and no field is left blank or as placeholder guidance; §10 is absent entirely, with no heading, placeholder, or note explaining it; only the four permitted additions were made; the priority ratings, distribution motion, first test, and sources all survived the mapping; no rating rose without new cited evidence and every movement is logged; no evidence label was raised without a named new source; every `Unknown` in the summary is still an `Unknown` or was resolved by a citable source; no internal evidence appears that the user did not supply; no score, criterion name, or point total appears anywhere; the assumption table has confidence mapped to evidence quality and a concrete costed validation plan in every row; at least one assumption addresses the weakest priority dimension; the first test is behavioral with predetermined thresholds and targets the weakest dimension as it stands after Phase 2; §5's customer count reconciles with §2's list-building method; sizing is bottom-up with the derivation shown; §9's case against is the strongest available rather than a straw man; kill criteria are observable thresholds; and the brief is not more confident than its evidence in any section.
 
-Then check it against its audience: every section is inside its word budget and the total is 2,100–2,900 words excluding sources; no acronym, term of art, or named company appears unexplained at first use; §3 and §4 are detailed enough that a reader with no domain background could restate the problem and the product; and every one of the eleven scorecard judgments is either supported by evidence in the section the scorer will look in, or explicitly marked as a gap there.
+Then check it against its audience: every section is inside its word budget and the total is 2,100–2,900 words excluding sources; no acronym, term of art, or named company appears unexplained at first use; §3 and §4 are detailed enough that a reader with no domain background could restate the problem and the product; and each of the ten coverable scorecard judgments is either supported by evidence in the section the scorer will look in, or explicitly marked as a gap there.
+
+Then check the form: nothing but `#`, `##`, bold sub-field lines, paragraphs, single-level bullets, and the two permitted tables; no nested bullets, code fencing, backticks, block quotes, footnotes, HTML, or emoji; links as plain URLs. And with several ideas, that each pair is complete and in order, that no brief references another, and that any idea not expanded is named with the reason.
 
 Then run the one check that matters most: read §1 of the brief against §1 of the summary. If the brief's version sounds more certain and no new source explains why, the expansion drifted. Fix it before emitting.
 
