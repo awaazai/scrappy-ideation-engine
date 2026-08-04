@@ -34,8 +34,9 @@ scorecard as a form.
 | 4 | $100M–$1B |
 | 5 | Multi-billion-dollar opportunity |
 
-Must be justified bottom-up: plausible customer count × annual revenue per
-customer, with stated assumptions.
+Must be justified by two legs: a bottom-up build of sourced customer count ×
+observed annual revenue per customer, and an independent top-down envelope of
+the revenue the category already collects. Score the smaller of the two.
 
 ### 2. Pain Severity — 1 to 5
 

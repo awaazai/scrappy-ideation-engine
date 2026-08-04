@@ -14,8 +14,8 @@ target = "prompt"
 # Selecting "sops" also switches these three, unless you set them yourself:
 #   critic      = "prompts/critic-sops-prompt.md"
 #   runs_dir    = "runs/sop-critic-loop"
-#   bloat_ratio = 1.25   # tighter than the prompt's 1.5x — the SOPs are
-#                        # valuable because they are short
+#   bloat_ratio = 1.6    # looser than the prompt's 1.5x — an SOP earns its
+#                        # words with named sources and required derivations
 # It also turns include_sops off, since the SOPs are the artifact rather than
 # reference material beside it.
 

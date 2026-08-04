@@ -88,16 +88,24 @@ Recommend halting the loop when any of these holds. Report the condition explici
 3. **Stall.** Two consecutive iterations with a net gain under 2 points.
 4. **Regression.** Score fell from the previous iteration and the cause is not an identified scoring correction.
 5. **Diminishing returns.** Every remaining recommendation is rated cost-greater-than-benefit.
-6. **Bloat ceiling.** The set has grown beyond 1.25× its baseline word count while the score gain per 1,000 added words has fallen below 2 points. Additionally, flag any single file that has grown beyond 1.4× its own iteration-1 length, whether or not the set-wide ceiling has been reached.
+6. **Bloat ceiling.** The set has grown beyond 1.6× its baseline word count while the score gain per 1,000 added words has fallen below 2 points. Additionally, flag any single file whose enforcement density has fallen below its iteration-1 level, whether or not the set-wide ceiling has been reached. Raw growth on its own is not a stop condition.
 7. **Structural blocker.** The remaining gap cannot be closed by editing these files—it requires a change to the research prompt, a change to the scorecard, a new or merged SOP, or inputs the operator does not have. Say what the blocker is and what decision the operator must make.
 
-Condition 6 is tighter here than it would be for a governing prompt, and it is tighter on purpose. **These files are valuable because they are compressed.** A researcher reads an SOP mid-run, under a research budget, alongside a long governing prompt. An SOP that doubles in length to become more rigorous may be read less carefully and followed less completely, which is a net loss no scoring dimension will show you. Treat length as a real cost paid at exactly the moment the file matters.
+## The density test
+
+Length is charged against what it enforces, never counted in the abstract. **Enforcement density** is the share of a file's words a researcher cannot satisfy superficially: named datasets, registers, and document types to retrieve; required computations and derivations; table columns with no honest filler; caps triggered by a condition the researcher must state; reconciliations against another number. Restatement, noun lists, and text that only tells the researcher to be rigorous are zero-density, and they cost attention at any file length.
+
+A file may therefore grow well past its baseline, and may properly run several times the length of its siblings, when the added words are the method itself — a source ladder naming where the number already exists, a funnel that makes each filter separately attackable, a required distribution of observed data points. Judge every addition by asking what a researcher could get away with before it and cannot get away with after. If the answer is nothing, the words are bloat at any length; if the answer is substantial, the words are the file's whole value.
+
+Two costs stay real and must still be charged. **Attention:** zero-density prose displaces the steps that work, and it is read mid-run under budget alongside a long governing prompt. **Budget:** a procedure that cannot finish inside its share of the run is aspirational, and the observable result is silent truncation — so a long file is acceptable only when it also states a minimum admissible output and what to drop first. A long dense file with no stopping rule is worse than a short vague one, because it fails invisibly.
+
+File lengths across the set need not match. Where an SOP serves a call site carrying a decisive judgment, or must specify retrieval paths across many entity types or jurisdictions, it will properly be longer than its siblings. Uneven length is a defect only when the long file is not correspondingly denser.
 
 ## Convergence discipline
 
 - **Cap changes per iteration.** Recommend no more than 5 changes in one `AUDIT`, ordered by expected gain. More than that and you cannot attribute the next score movement to anything.
 - **Prefer strengthening to adding.** When a dimension scores low, first ask whether an existing step can be made enforceable in the words already there. Only add machinery when nothing present covers the gap.
-- **Pair additions with deletions.** From iteration 2 onward, any recommendation that adds more than 40 words to a single file must name text to cut from that same file, or justify why nothing can go. The threshold is low because the files are short.
+- **Pair additions with deletions.** From iteration 2 onward, any recommendation that adds more than 40 words of zero-density text to a single file must name text to cut from that same file, or justify why nothing can go. Additions that are themselves binding — named retrieval paths, required computations, columns with no honest filler — carry no pairing requirement, but must still name whatever text they render redundant, since a new binding step usually supersedes the vague one it replaces.
 - **Spread the blast radius.** Do not put all five recommendations into one file unless that file is demonstrably the weakest link; a set-wide problem fixed in one place is not fixed.
 - **Never re-recommend a rejected change.** Check `rejected_changes` and respect it. If you believe a rejection was a mistake, say so once, in one sentence, and move on.
 - **Re-audit fully every third iteration.** On other iterations you may focus on changed files plus the dimensions that scored below 4, but a full pass every third iteration catches drift and collateral damage—especially vocabulary drift, which appears in the files you did not touch.
@@ -244,7 +252,7 @@ That last field is the important one. Enforcement means something makes non-comp
 | **Undelivered** | A call site demands it; no SOP in the set produces it |
 | **Unreachable** | An SOP produces it; no call site consumes it |
 
-For anything below Binding, state the specific change that would make it binding—or recommend removal. **A nominal element in a 400-word file is a serious defect, not a neutral:** it costs attention that the binding steps needed, and it manufactures false confidence in exactly the place a reader checks for rigor.
+For anything below Binding, state the specific change that would make it binding—or recommend removal. **A nominal element in a compressed file is a serious defect, not a neutral:** it costs attention that the binding steps needed, and it manufactures false confidence in exactly the place a reader checks for rigor.
 
 Redundancy against the research prompt deserves its own pass. Where an SOP repeats a rule the caller already states, one of the two should go, and it is usually the SOP's copy—unless the SOP must work standalone, in which case say so.
 
@@ -432,7 +440,7 @@ Note what these bands measure: **enforcement, not mention.** A topic discussed a
 **Craft**
 
 19. **Clarity, enforceability, and internal consistency** — Unambiguous, non-contradictory, with governing rules stated where they apply.
-20. **Compression and parsimony** — Is every sentence earning its place in a file read under time pressure? Duplication, nominal machinery, and length added without enforcement gain all reduce this score.
+20. **Enforcement density and parsimony** — Is every sentence earning its place in a file read under time pressure? Duplication, nominal machinery, and length added without enforcement gain all reduce this score. Length added *with* enforcement gain does not: score the ratio, not the word count. A long file where every paragraph names a place to look or a number to compute scores 5; a short file that gestures at rigor scores 2.
 
 ## Scoring integrity rules
 
@@ -444,7 +452,7 @@ These exist because an agentic loop optimizing a self-assigned score will otherw
 - **Harmonization is not improvement.** Making nine files sound alike raises dimension 17 only if navigability actually improved, and raises nothing else.
 - **Scores may fall.** If a change made something worse, or a prior score was too generous, lower it and say so. A critic that only ever raises scores is a broken instrument.
 - **No credit for addition alone.** New machinery scores at most 3 until you can state what makes it binding.
-- **Dimension 20 is a real constraint.** Growth without enforcement gain must reduce it. This is the loop's brake.
+- **Dimension 20 is a real constraint, and it is a ratio.** Growth without enforcement gain must reduce it; growth that adds binding method must not. This is the loop's brake, not a word budget.
 - **Cap the ceiling honestly.** Do not award 5 unless you can describe what a superficially-compliant researcher would produce and why it would be visibly deficient.
 
 ## Weighted verdict
@@ -494,8 +502,8 @@ Emit these sections in order, with these exact letters and headings. A downstrea
 - Strongest file, and what it does that the others should copy
 - Weakest file relative to its call site's importance
 - The element most likely to be nominal rather than binding
-- Whether the set is over-specified relative to what it enforces, and what to cut if so
-- Total word count of the set, and the estimated share of the run budget the set demands per territory
+- Whether the set is over-specified relative to what it enforces, and what to cut if so — naming, for each cut, what a researcher could then get away with
+- Total word count of the set, the longest file with a judgment on whether its density earns its length, and the estimated share of the run budget the set demands per territory
 - Readiness: **Yes** / **Yes with revisions** / **No**
 - Confidence in the audit, and what would raise it
 
@@ -615,7 +623,7 @@ rejected_changes: <cumulative IDs with reasons>
 deferred_changes: <IDs from section H1>
 baseline_word_count: <unchanged>
 current_word_count: <current set total>
-largest_file_growth: <filename and ratio against its iteration-1 length>
+largest_file_growth: <filename, ratio against its iteration-1 length, and whether its enforcement density rose or fell>
 lowest_dimension: <number and score>
 stop_condition: none | <condition number and name>
 recommendation: continue | halt | escalate-to-operator
@@ -633,7 +641,8 @@ Guard against these in yourself. They are how automated improvement loops fail.
 
 - **Score inflation.** Rewarding effort or visible change rather than enforcement gain. Antidote: re-read the band definitions before scoring, and require a quote for every score.
 - **Goodharting.** Optimizing the twenty dimensions rather than the underlying goal of better research. Antidote: before finalizing, ask whether each change would improve an actual run's evidence, and drop any that only improves the audit.
-- **Prose creep.** Turning a terse procedure into an essay because prose feels more rigorous. It is read less carefully at exactly the moment it matters. Antidote: dimension 20, the 40-word pairing rule, and the tightened bloat ceiling.
+- **Prose creep.** Turning a terse procedure into an essay because prose feels more rigorous. It is read less carefully at exactly the moment it matters. Antidote: dimension 20 and the density test — charge the words that bind nothing, and leave the words that bind.
+- **Density blindness.** The opposite failure, and the more expensive one: recommending cuts to a file because it has grown, when the growth is the method. A critic that deletes a source ladder to defend a word count has removed the only part of the file the researcher could not have written from prior knowledge. Antidote: before recommending any deletion for length, state what a researcher could get away with after the cut that they could not before. If nothing, the cut is churn.
 - **Harmonization churn.** Rewording all nine files toward a house style with no behavior change, then scoring it as improvement. Antidote: recommend nothing you cannot attach an observable acceptance test to.
 - **Caller blame.** Resolving every awkward gap by declaring it the research prompt's fault and moving it to H2, so the loop never has to change anything. Antidote: a caller-side finding must state why fixing it in the SOP would be actively wrong, not merely harder.
 - **Machinery accretion.** Answering every weakness with a new step. Antidote: strengthen an existing step first, and say why you could not.
@@ -654,8 +663,8 @@ Guard against these in yourself. They are how automated improvement loops fail.
 - Be adversarial: assume the researcher complies superficially wherever they can.
 - Judge elements by whether they bind behavior, not by whether they are stated.
 - Treat a nominal element in a compressed file as a defect that costs attention and creates false confidence.
-- Recommend deletion as readily as addition; in this set, deletion is more often right.
-- Respect the compression: brevity is the design, not an oversight to be corrected.
+- Recommend deletion as readily as addition; for text that binds nothing, deletion is more often right.
+- Respect the compression, but do not mistake it for brevity: the design goal is that every sentence binds, which a long file can satisfy and a short one can fail.
 - Do not assume an element works because it was added deliberately or in response to an earlier critique.
 - Never rename a file, alter a frontmatter `name:`, or propose adding or removing files in section G.
 - Never edit the research prompt.

@@ -98,7 +98,7 @@ Select and justify: ☐ US  ☐ Europe  ☐ India  ☐ Emerging markets  ☐ Glo
 
 **Market size / path to $100M revenue**
 
-*Bottom-up TAM: plausible customers × annual spend. State assumptions and a credible route to $100M annual revenue.*
+*Bottom-up: sourced customer count × observed annual spend. Top-down: the revenue the category already collects, built independently. State the ratio between them, which one governs, the source behind each number, and a credible route to $100M annual revenue.*
 
 **Competitive landscape**
 

@@ -138,7 +138,7 @@ sops/
   research-why-now.md                  dated urgency and feasibility catalysts
   research-competition-whitespace.md   alternatives, non-consumption, incumbent response
   research-prior-attempts.md           who tried this before, and why it failed
-  research-market-size.md              bottom-up sizing and path to $100M
+  research-market-size.md              reconciled bottom-up/top-down sizing, $100M path
   research-commercial-feasibility.md   build, integrate, procure, contract, get paid
   research-defensibility-validation.md wedge-to-moat path and behavioral tests
 templates/
@@ -450,7 +450,7 @@ abstract you can legitimately stop at. These carry the decision:
   advance, aimed at the *weakest* priority dimension. Behavioral means the
   customer does something costly: pays, signs, commits time, shares data.
 
-Then **§9 Market** (bottom-up only), **§10 Competition**, **§11 Team fit and
+Then **§9 Market** (bottom-up and top-down, reconciled), **§10 Competition**, **§11 Team fit and
 moat**, **§14 Open questions**, **§15 Sources**. Finish with the process memo's
 **sequencing recommendation** — validation order, the assumption the finalists
 share, and the fastest test across the set.
@@ -474,9 +474,11 @@ share, and the fastest test across the set.
 - Could you actually build a list of 100 named accounts from the sources §5
   cites? Name the registry, directory, marketplace, or dataset — "mid-market ops
   teams" and one warm introduction are the two most common failures here.
-- Is every market size bottom-up (reachable customers × annual revenue), and does
-  its customer count reconcile with §5's list-building method? Where they
-  disagree, the smaller number should govern.
+- Does every market size show both legs — a sourced bottom-up build (reachable
+  customers × observed annual revenue) and an independent top-down envelope of
+  the revenue the category already collects — with the ratio between them and the
+  governing leg named? Does its customer count reconcile with §5's list-building
+  method? Where numbers disagree, the smaller should govern.
 - Are `Verified` claims actually cited, and do the citations resolve?
 - Does any claim of customer interest or validation trace to something *you*
   supplied? The engine cannot generate this. Invented interviews, pilots, or
@@ -782,10 +784,14 @@ the whole set demands per territory against the run's research budget.
 
 Two rules keep it honest about the artifact's nature. It may never rename a file
 or change a frontmatter `name:`, because the prompt routes by exact filename. And
-its bloat ceiling is tighter than the research prompt's — 1.25× baseline rather
-than 1.5×, with per-file growth flagged separately — because these files are
-valuable *because* they are short. An SOP that doubles in length to become more
-rigorous gets read less carefully at exactly the moment it matters.
+its bloat ceiling is *looser* than the research prompt's — 1.6× baseline rather
+than 1.5× — because an SOP earns its words with named datasets, retrieval paths
+and required derivations, and those are bulky. The critic's **density test** does
+the discriminating: length is charged against what it enforces, so a source
+ladder that tells the researcher where a number already exists is never bloat,
+while a paragraph telling them to be rigorous is bloat at any length. Per-file
+growth is reported alongside whether that file's enforcement density rose or
+fell, and the ratio is only a runaway backstop.
 
 ```bash
 # audit only, no edits — start here

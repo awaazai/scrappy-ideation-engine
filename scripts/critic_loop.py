@@ -1192,10 +1192,11 @@ TARGETS: dict[str, Target] = {
             # They are the artifact; attaching them again as reference would
             # duplicate 3,600 words and blur what is under audit.
             "include_sops": False,
-            # Tighter than the prompt target's 1.5x on purpose: these files are
-            # valuable because they are short, and a doubled SOP is read less
-            # carefully at exactly the moment it matters.
-            "bloat_ratio": 1.25,
+            # Looser than the prompt target's 1.5x on purpose: an SOP earns its
+            # words with named retrieval paths and required derivations, which
+            # are bulky and are the whole point. The critic prompt's density
+            # test does the discriminating; this is only a runaway backstop.
+            "bloat_ratio": 1.6,
         },
     ),
 }
