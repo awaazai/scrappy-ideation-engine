@@ -155,8 +155,9 @@ scripts/
   bundle.sh                        collect everything into build/ for upload
   critic_loop.py                   run the critic against the prompt on a loop
   critic-loop.example.toml         configuration for the loop
-  check_report.py                  mechanical checker for go/no-go reports
-  test_check_report.py             its self-check
+  check_report.py                  gate 1 - mechanical checks, no network
+  judge_report.py                  gate 2 - LLM judge plus source verification
+  test_check_report.py             self-check for gate 1
 docs/superpowers/specs/
   2026-08-04-idea-research-spec.md  go/no-go format and acceptance criteria
 briefs/                            finalists you selected and expanded
@@ -586,7 +587,7 @@ The brief is the commitment document. Once you have committed,
 [idea-research-prompt.md](prompts/idea-research-prompt.md) researches that one
 idea and returns a go/no-go.
 
-**It is a test, not a survey.** The verdict rests on four criteria, and each one
+**It is a test, not a survey.** The verdict rests on three criteria, and each one
 carries a statement that specific evidence could disprove plus a status of
 `Survived` / `Died` / `Contested` / `Untested`. A finding that cannot come back
 false does not belong in the report.
@@ -596,12 +597,10 @@ false does not belong in the report.
 | **ICP** | **The 20-company test.** Cannot name twenty real companies matching the ICP? It is a category, not a customer. Stop and fix it before researching anything else |
 | **Market size** | Top-down and bottom-up both required. Diverge by more than ~10× and one of them is measuring something else |
 | **Pain** | The workaround test. If they live with it, pain is green however loud the online complaining. Unprompted beats asked-about |
-| **Team fit** | **The 3-meeting test.** Cannot name three people in the ICP who would take a meeting this week? The channel is unbuilt, and its construction cost belongs in the timeline |
 
-Two rules that will annoy you, which is why they are rules. **Pain can never be
-marked `Survived` from desk research alone** — only a conversation moves it
-there. And under **the runway rule**, an idea whose first payment lands after
-the runway ends is `Died`, not a risk bullet.
+One rule that will annoy you, which is why it is a rule: **pain can never be
+marked `Survived` from desk research alone.** Only a conversation moves it
+there — desk research can reach Contested or Died and no further.
 
 Deliberately out of scope: competitive landscape, platform and technical
 feasibility, prior attempts, regulatory exposure. Those get a later pass on
@@ -638,20 +637,40 @@ YAML front-matter and parses its tables; no network calls, and no install step
 if you have [uv](https://docs.astral.sh/uv/).
 
 The acceptance criteria are split three ways by who can check them — `[S]` a
-script, `[J]` a model, `[H]` a person. `check_report.py` runs every `[S]` check
-and **prints the `[J]` and `[H]` ones it did not run** at the end of every
-report. That list is not decoration: a checker that shows only what it caught
+script, `[J]` a model, `[H]` a person. `check_report.py` runs every `[S]` check,
+`judge_report.py` runs the `[J]` ones, and each **prints the checks it did not
+run** at the end of its review. That list is not decoration: a checker that shows only what it caught
 reads as "this is fine", and the criteria it cannot reach quietly stop
 happening.
 
 Structure is the easy half. A report can pass every mechanical check and still
-be fabricated — well-formed tables, valid grades, invented sources. The `[J]`
-judge that would catch that is specified but **not yet built**.
+be fabricated — well-formed tables, valid grades, invented sources. That is what
+gate 2 is for:
 
-Failures are reported, never repaired. Nothing regenerates automatically — you
+```bash
+export OPENAI_API_KEY=...    # or put it in .env
+./scripts/judge_report.py runs/2026-08-04-<idea>-research.md \
+  --judge-model openai:gpt-5 >> review.md
+```
+
+Two passes. The **section judge** reads each criterion section against the `[J]`
+criteria — does the synthesis follow from the rows, are segments blended, is the
+counterevidence a straw man, does *every* finding support the thesis. The
+**source verifier** fetches every URL in the front-matter `sources` map and asks
+whether the page actually says what the rows citing it claim. That second pass
+is what catches a fabricated citation, and it is the reason sources are declared
+once in front-matter rather than written loose into table cells.
+
+**The judge refuses to run on the same model family that wrote the report.** A
+model checking its own work for stretched sources is the failure the gate exists
+to detect. Override with `--allow-same-model` if you must, and it says so in the
+review.
+
+Failures are reported, never repaired. Neither gate regenerates anything — you
 read the review and decide.
 
-Run `./scripts/test_check_report.py` to verify the checker itself.
+Run `./scripts/test_check_report.py` to verify the checker itself (18 checks).
+`judge_report.py --stub` exercises the same plumbing without an API key.
 
 The full format and every acceptance criterion are in
 [the spec](docs/superpowers/specs/2026-08-04-idea-research-spec.md).

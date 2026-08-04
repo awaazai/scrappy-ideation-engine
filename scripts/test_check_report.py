@@ -37,10 +37,12 @@ criteria:
                  status: Contested, top_down: 600000000, bottom_up: 120000000, divergence: 5.0 }
   pain:        { must_be_true: "Late cancellations go unfilled at material volume",
                  status: Contested, unprompted_sources: 6 }
-  team_fit:    { must_be_true: "We can reach patient-access leaders directly",
-                 status: Contested, meeting_ready_contacts: 4,
-                 months_to_first_payment: 3, months_runway: 6 }
-grades: { a: 2, b: 3, c: 2 }
+sources:
+  cms:          { url: https://data.cms.gov/provider-data, publisher: CMS, date: 2026-06-01 }
+  mgma:         { url: https://www.mgma.com/data-and-insights, publisher: MGMA, date: 2025-11-01 }
+  bls:          { url: https://www.bls.gov/oes/current/oes436013.htm, publisher: BLS, date: 2025-05-01 }
+  derived:      { internal: true, ref: "6,000 groups x $20,000, see row", publisher: This report, date: 2026-08-04 }
+grades: { a: 2, b: 2, c: 1 }
 passes: [broad, scoped, counter_factual]
 primary_contacts: 0
 primary_contact_waiver: No conversations yet; questions handed off in section 12
@@ -59,7 +61,7 @@ Refill late cancellations by calling the waitlist in the patient's language.
 
 | Field | Finding | Source · grade |
 |---|---|---|
-| Buyer | Director of patient access | CMS directory · A |
+| Buyer | Director of patient access | cms · A |
 | Can you name 20 real companies today? | Yes | internal list |
 
 **Must be true:** 20+ independent groups run centralised scheduling · **Status:** Survived
@@ -68,7 +70,7 @@ Refill late cancellations by calling the waitlist in the patient's language.
 
 | Field | Finding | Source · grade |
 |---|---|---|
-| Segment definition | Independent specialty groups, 20-200 providers | CMS · A |
+| Segment definition | Independent specialty groups, 20-200 providers | cms · A |
 | Bottom-up cross-check | 6,000 groups x $20,000 | derived · B |
 
 **Must be true:** Groups already pay for scheduling labour · **Status:** Contested
@@ -77,44 +79,34 @@ Refill late cancellations by calling the waitlist in the patient's language.
 
 | Field | Finding | Source · grade |
 |---|---|---|
-| Current workaround | Schedulers phone the waitlist by hand | MGMA · B |
-| Are they already paying | Partly, as scheduler labour | BLS · C |
+| Current workaround | Schedulers phone the waitlist by hand | mgma · B |
+| Are they already paying | Partly, as scheduler labour | bls · C |
 
 **Must be true:** Late cancellations go unfilled at material volume · **Status:** Contested
 
-## 6. Team fit
-
-| Field | Finding | Source · grade |
-|---|---|---|
-| Named asset | Multilingual production telephony | company file · B |
-| Channel to this ICP | To be built | company file · C |
-| Can you name 3 people in this ICP who would take a meeting this week? | Yes | internal |
-
-**Must be true:** We can reach patient-access leaders directly · **Status:** Contested
-
-## 7. Where to look
+## 6. Where to look
 
 Reddit, G2 one-star reviews, CMS, AMGA.
 
-## 8. Structural findings
+## 7. Structural findings
 
 Language need concentrates in two states, not nationally.
 
-## 9. Confidence diagnosis
+## 8. Confidence diagnosis
 
 | Item | Why weak | Class | Action |
 |---|---|---|---|
 | Group count | CMS not deduplicated | coverage gap | Re-run against the AMGA directory |
 
-## 10. Out of scope
+## 9. Out of scope
 
 Hospital systems and the EU.
 
-## 11. Verdict
+## 10. Verdict
 
 Proceed to paid pilots.
 
-## 12. Primary research handoff
+## 11. Primary research handoff
 
 | Question to ask a customer | Which criterion it tests |
 |---|---|
@@ -137,10 +129,6 @@ CASES = [
     # (description, mutated report, code that must fire)
     ("under 20 named companies",
      mutate("named_companies: 24", "named_companies: 12"), "IC-01"),
-    ("under 3 meeting-ready contacts",
-     mutate("meeting_ready_contacts: 4", "meeting_ready_contacts: 1"), "TF-01"),
-    ("first payment lands after the runway",
-     mutate("months_to_first_payment: 3", "months_to_first_payment: 9"), "TF-02"),
     ("judge is the same model as the generator",
      mutate("judge_model: model-b", "judge_model: model-a"), "FM-02"),
     ("pain marked Survived with no conversations",
@@ -154,16 +142,28 @@ CASES = [
      mutate("· **Status:** Survived", "· **Status:** Died"), "FA-03"),
     ("named test narrated instead of answered",
      mutate("| Can you name 20 real companies today? | Yes |",
-            "| Can you name 20 real companies today? | We believe so |"), "TF-03"),
+            "| Can you name 20 real companies today? | We believe so |"), "NT-01"),
     ("out_of_scope left empty",
      mutate("out_of_scope: [hospital systems, EU]", "out_of_scope: []"), "SC-01"),
     ("a pass was skipped",
      mutate("passes: [broad, scoped, counter_factual]", "passes: [broad, scoped]"), "IT-01"),
     ("confidence diagnosis uses an unknown class",
      mutate("| coverage gap |", "| needs more work |"), "IT-03"),
+    ("a row cites an undeclared source",
+     mutate("| Buyer | Director of patient access | cms · A |",
+            "| Buyer | Director of patient access | nowhere · A |"), "SR-03"),
+    ("a declared source has no URL",
+     mutate("cms:          { url: https://data.cms.gov/provider-data,",
+            "cms:          { url: not-a-url,"), "SR-02"),
+    ("an internal source has no ref",
+     mutate('derived:      { internal: true, ref: "6,000 groups x $20,000, see row"',
+            'derived:      { internal: true, ref: ""'), "SR-02"),
+    ("a declared source is never cited",
+     mutate("grades: { a: 2, b: 2, c: 1 }",
+            "  orphan:       { url: https://example.com/x, publisher: X, date: 2026-01-01 }\ngrades: { a: 2, b: 2, c: 1 }"), "SR-04"),
     ("a findings row carries no grade",
-     mutate("| Buyer | Director of patient access | CMS directory · A |",
-            "| Buyer | Director of patient access | CMS directory |"), "TR-01"),
+     mutate("| Buyer | Director of patient access | cms · A |",
+            "| Buyer | Director of patient access | cms |"), "TR-01"),
 ]
 
 

@@ -24,8 +24,8 @@ continue.
 
 ## What this report is
 
-A test, not a survey. The go/no-go rests on four criteria — **ICP, market size,
-pain, team fit** — and each one carries a statement that specific evidence could
+A test, not a survey. The go/no-go rests on three criteria — **ICP, market size,
+and pain** — and each one carries a statement that specific evidence could
 disprove, plus a status recording whether it did.
 
 A finding that cannot come back false does not belong in the report.
@@ -34,7 +34,7 @@ A finding that cannot come back false does not belong in the report.
 feasibility, prior attempts, regulatory exposure. These are real research areas
 and they get a later pass on whatever survives. They do not decide the
 go/no-go, and researching them first buys coverage at the cost of depth on the
-four things that do.
+three things that do.
 
 ---
 
@@ -90,7 +90,7 @@ been researched too narrowly.
 
 ## Output
 
-Emit YAML front-matter, then the twelve sections in order.
+Emit YAML front-matter, then the eleven sections in order.
 
 ### Front-matter
 
@@ -108,8 +108,6 @@ criteria:
   icp:         { must_be_true: string, status: Survived|Died|Contested|Untested, named_companies: int }
   market_size: { must_be_true: string, status: …, top_down: number, bottom_up: number, divergence: number }
   pain:        { must_be_true: string, status: …, unprompted_sources: int }
-  team_fit:    { must_be_true: string, status: …, meeting_ready_contacts: int,
-                 months_to_first_payment: number, months_runway: number }
 grades: { a: int, b: int, c: int }
 passes: [broad, scoped, counter_factual]
 primary_contacts: int
@@ -217,40 +215,7 @@ research can move pain to Contested or Died. Only a human conversation can move
 it to Survived. This is a property of the question, not a limitation of the
 researcher.
 
-### 6. Team fit
-
-| Field | Finding | Source · grade |
-|---|---|---|
-| Named asset this idea reuses | | |
-| How rare — how many teams have it | | |
-| Domain credibility with *this* buyer | | |
-| Channel to this ICP — existing, or to be built | | |
-| Can you name 3 people in this ICP who would take a meeting this week? | Yes / No | |
-| Capability gap — what must be hired, partnered, or acquired | | |
-| Time and cash to close that gap | | |
-| Time to first payment vs. runway remaining | | |
-
-**Must be true:** ______ · **Status:** Survived / Died / Contested / Untested
-
-Not "could this team participate" — every competent team can participate. The
-question is whether this team reaches a paying customer before the money runs
-out.
-
-**The 3-meeting test.** Named routes that are "plausible", "potential", or "not
-yet secured" are a hypothesis about a channel, not a channel. Answer No unless
-three people can be named. An unbuilt channel's construction cost belongs in the
-timeline.
-
-**The runway rule.** State time to first payment against runway remaining and
-name the fail condition. An idea whose first payment lands after the runway ends
-is **Died**, not a risk bullet.
-
-A résumé is not a company capability. Adjacent regulated or technical experience
-is not domain credibility. Grade this section against what the company has
-demonstrably done, taken only from the company file — never from a public
-profile, and never inferred.
-
-### 7. Where to look
+### 6. Where to look
 
 A coverage check, not a checklist to exhaust.
 
@@ -259,15 +224,14 @@ A coverage check, not a checklist to exhaust.
 | ICP | LinkedIn, industry association member lists, trade publications, conference attendee lists |
 | Market size | Industry reports, government data, trade publications; search volume by buying-journey stage |
 | Pain | Reddit, Blind, G2/Capterra one-star and "wish it had" reviews, LinkedIn posts, video walkthroughs |
-| Team fit | The company file only |
 
-### 8. Structural findings
+### 7. Structural findings
 
 Where research changed the shape of the question rather than answering it. Often
 the most valuable box on the page. Leave it empty only if nothing surprised you,
 and be suspicious when that happens.
 
-### 9. Confidence diagnosis
+### 8. Confidence diagnosis
 
 Every Untested and C-grade item gets classified. The class determines the
 action.
@@ -282,11 +246,11 @@ action.
 Only the first two justify another pass. The third is where extra passes
 manufacture false confidence.
 
-### 10. Out of scope
+### 9. Out of scope
 
 Written down so scope drift is visible rather than gradual. Never leave blank.
 
-### 11. Verdict
+### 10. Verdict
 
 > **Verdict:** ___ because ___
 >
@@ -295,7 +259,7 @@ Written down so scope drift is visible rather than gradual. Never leave blank.
 The verdict may not rest on C-grade evidence. "What would reverse this" must
 name something specific and obtainable.
 
-### 12. Primary research handoff
+### 11. Primary research handoff
 
 | Question to ask a customer | Which criterion it tests |
 |---|---|
@@ -309,7 +273,7 @@ Every report ends by generating the questions it could not answer.
 These are the conditions the report is checked against. Satisfy them while
 writing rather than repairing afterwards.
 
-**Falsifiability.** Each of the four criteria carries a must-be-true statement
+**Falsifiability.** Each of the three criteria carries a must-be-true statement
 that specific evidence could disprove. No truisms — "companies want efficiency"
 is not falsifiable. Record Untested honestly.
 
@@ -333,9 +297,6 @@ anything outside the data window rather than including it silently.
 **Scope discipline.** Fill in §10. Mark anything in the findings that sits
 outside the stated ICP.
 
-**Team-fit integrity.** Answer both named tests Yes or No — do not narrate them.
-Trace every claimed advantage to the company file. Record unsecured channels as
-gaps with a cost, not as assets.
 
 **Falsification effort.** Pass 3 is mandatory and documented. At least one
 section must contain something you did not want to find. **If every finding

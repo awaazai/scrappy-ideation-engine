@@ -37,14 +37,13 @@ GRADES = {"A", "B", "C"}
 PASSES = {"broad", "scoped", "counter_factual"}
 CLASSES = {"coverage gap", "contradiction", "genuine absence"}
 
-# Section number -> front-matter key, for the four criterion sections.
-CRITERION_SECTIONS = {3: "icp", 4: "market_size", 5: "pain", 6: "team_fit"}
+# Section number -> front-matter key, for the three criterion sections.
+CRITERION_SECTIONS = {3: "icp", 4: "market_size", 5: "pain"}
 
 SECTION_TITLES = {
     1: "Header", 2: "The bet", 3: "ICP", 4: "Market size", 5: "Pain",
-    6: "Team fit", 7: "Where to look", 8: "Structural findings",
-    9: "Confidence diagnosis", 10: "Out of scope", 11: "Verdict",
-    12: "Primary research handoff",
+    6: "Where to look", 7: "Structural findings", 8: "Confidence diagnosis",
+    9: "Out of scope", 10: "Verdict", 11: "Primary research handoff",
 }
 
 DEFERRED = [
@@ -52,13 +51,18 @@ DEFERRED = [
     "[J] each source says what its row claims",
     "[J] no figure imported from another ICP/geography/segment unmarked",
     "[J] percentages carry absolutes; growth rates carry start and period",
-    "[J] advantages trace to the company file, not a resume",
-    "[J] unsecured channels recorded as gaps with a cost, not assets",
     "[J] at least one section contains something unwelcome",
     "[J] the verdict rests on no C-grade evidence",
     "[H] a new reader can make the stated decision from this document",
     "[H] red-team: can someone argue the opposite verdict from this evidence?",
 ]
+
+# Look sections up by name, never by a hardcoded number — renumbering the
+# format must not silently desync the checks.
+SECTION_NO = {t: n for n, t in SECTION_TITLES.items()}
+DIAG = SECTION_NO["Confidence diagnosis"]
+HANDOFF = SECTION_NO["Primary research handoff"]
+SCOPE = SECTION_NO["Out of scope"]
 
 PLACEHOLDER = re.compile(r"^[_\s]*$")
 
@@ -119,9 +123,25 @@ def parse_sections(body: str) -> dict[int, Section]:
     return sections
 
 
+def cite_of(cell: str) -> tuple[list[str], str | None]:
+    """Split a source cell into its source labels and its grade.
+
+    Format: `label` or `label-a; label-b`, then ` · GRADE`. Labels must be
+    declared in the front-matter `sources:` map. A row citing several sources
+    carries the weakest of their grades.
+    """
+    m = re.search(r"·\s*([ABC])\s*$", cell.strip())
+    grade = m.group(1) if m else None
+    head = cell.strip()[: m.start()] if m else cell
+    labels = [s.strip() for s in head.split(";") if s.strip()]
+    return labels, grade
+
+
 def grade_of(cell: str) -> str | None:
-    m = re.search(r"·\s*([ABC])\b", cell) or re.search(r"\b([ABC])\s*$", cell)
-    return m.group(1) if m else None
+    return cite_of(cell)[1]
+
+
+URL_RE = re.compile(r"^https?://\S+$")
 
 
 def is_named_test(field_cell: str) -> bool:
@@ -132,9 +152,12 @@ def is_named_test(field_cell: str) -> bool:
 
 
 class Checker:
-    def __init__(self, meta: dict, sections: dict[int, Section]):
+    def __init__(self, meta: dict, sections: dict[int, Section], skip: set[str] | None = None):
         self.meta = meta
         self.sections = sections
+        self.skip = skip or set()
+        # Criterion sections still in scope for this run.
+        self.criteria = {n: k for n, k in CRITERION_SECTIONS.items() if k not in self.skip}
         self.failures: list[str] = []
 
     def fail(self, code: str, msg: str) -> None:
@@ -190,7 +213,7 @@ class Checker:
             self.fail("PC-01", "primary_contacts is 0 and no primary_contact_waiver explains why")
 
     def check_criteria_block(self) -> None:
-        for num, key in CRITERION_SECTIONS.items():
+        for num, key in self.criteria.items():
             node = self.get(f"criteria.{key}")
             if not isinstance(node, dict):
                 self.fail("FA-01", f"criteria.{key} is missing")
@@ -204,6 +227,8 @@ class Checker:
                                    f"must be one of {sorted(STATUSES)}")
 
     def check_twenty_companies(self) -> None:
+        if "icp" in self.skip:
+            return
         n = self.get("criteria.icp.named_companies")
         if n is None:
             self.fail("IC-01", "criteria.icp.named_companies is missing")
@@ -211,27 +236,11 @@ class Checker:
             self.fail("IC-01", f"named_companies is {n}; the 20-company test requires >= 20. "
                                "This is a category, not a customer — fix before researching further")
 
-    def check_three_meetings(self) -> None:
-        n = self.get("criteria.team_fit.meeting_ready_contacts")
-        if n is None:
-            self.fail("TF-01", "criteria.team_fit.meeting_ready_contacts is missing")
-        elif n < 3:
-            self.fail("TF-01", f"meeting_ready_contacts is {n}; the 3-meeting test requires >= 3. "
-                               "The channel is unbuilt — its construction cost belongs in the timeline")
 
-    def check_runway(self) -> None:
-        pay = self.get("criteria.team_fit.months_to_first_payment")
-        runway = self.get("criteria.team_fit.months_runway")
-        if pay is None or runway is None:
-            self.fail("TF-02", "team_fit needs both months_to_first_payment and months_runway")
-            return
-        if pay >= runway:
-            status = self.get("criteria.team_fit.status")
-            if status != "Died":
-                self.fail("TF-02", f"first payment at {pay} months vs {runway} months runway, "
-                                   f"but team_fit.status is '{status}'. The runway rule makes this Died")
 
     def check_divergence(self) -> None:
+        if "market_size" in self.skip:
+            return
         td, bu = self.get("criteria.market_size.top_down"), self.get("criteria.market_size.bottom_up")
         if td is None or bu is None:
             self.fail("MS-01", "market_size needs both top_down and bottom_up figures")
@@ -250,6 +259,8 @@ class Checker:
                                "something else — yet market_size.status is Survived")
 
     def check_pain_needs_conversation(self) -> None:
+        if "pain" in self.skip:
+            return
         if self.get("criteria.pain.status") == "Survived" and not (self.get("primary_contacts") or 0):
             self.fail("PC-02", "pain.status is Survived with 0 primary contacts. "
                                "Desk research can move pain to Contested or Died, never to Survived")
@@ -257,12 +268,15 @@ class Checker:
     # -- body ---------------------------------------------------------
 
     def check_sections_present(self) -> None:
+        skipped_sections = {n for n, k in CRITERION_SECTIONS.items() if k in self.skip}
         for num, title in SECTION_TITLES.items():
+            if num in skipped_sections:
+                continue
             if num not in self.sections:
                 self.fail("BD-01", f"section {num} ({title}) is missing")
 
     def check_findings_rows(self) -> None:
-        for num, key in CRITERION_SECTIONS.items():
+        for num, key in self.criteria.items():
             sec = self.sections.get(num)
             if not sec or not sec.tables:
                 self.fail("BD-02", f"section {num} has no findings table")
@@ -276,14 +290,14 @@ class Checker:
                     self.fail("BD-03", f"§{num} '{name}' has no finding")
                 if is_named_test(name):
                     if finding.strip().rstrip(".") not in ("Yes", "No"):
-                        self.fail("TF-03", f"§{num} '{name}' is '{finding}' — answer Yes or No, do not narrate")
+                        self.fail("NT-01", f"§{num} '{name}' is '{finding}' — answer Yes or No, do not narrate")
                     continue
                 if grade_of(source) is None:
                     self.fail("TR-01", f"§{num} '{name}' has no A/B/C grade in its source cell")
 
     def check_status_lines_match(self) -> None:
         pat = re.compile(r"Status:\**\s*(\w+)")
-        for num, key in CRITERION_SECTIONS.items():
+        for num, key in self.criteria.items():
             sec = self.sections.get(num)
             if not sec:
                 continue
@@ -296,7 +310,7 @@ class Checker:
 
     def check_grade_counts(self) -> None:
         counted = {"A": 0, "B": 0, "C": 0}
-        for num in CRITERION_SECTIONS:
+        for num in self.criteria:
             sec = self.sections.get(num)
             if not sec or not sec.tables:
                 continue
@@ -312,36 +326,82 @@ class Checker:
             elif stated != counted[g]:
                 self.fail("BD-04", f"grades.{g.lower()} says {stated}; body has {counted[g]}")
 
+    def check_sources_declared(self) -> None:
+        """Every cited label is declared with a URL; every declaration is used."""
+        declared = self.get("sources") or {}
+        if not isinstance(declared, dict) or not declared:
+            self.fail("SR-01", "front-matter `sources` map is missing or empty; "
+                               "without it no source link can be verified")
+            return
+        for label, entry in declared.items():
+            if not isinstance(entry, dict):
+                self.fail("SR-02", f"sources.{label} must be a mapping with url, publisher, date")
+                continue
+            if entry.get("internal"):
+                # Internal evidence and derivations have no URL. They must name
+                # what they rest on instead, so they cannot pass as web-checkable.
+                if not str(entry.get("ref") or "").strip():
+                    self.fail("SR-02", f"sources.{label} is internal and needs a `ref` "
+                                       "naming the file or derivation it rests on")
+            else:
+                url = str(entry.get("url") or "")
+                if not URL_RE.match(url):
+                    self.fail("SR-02", f"sources.{label}.url is not a URL: {url!r}")
+            for k in ("publisher", "date"):
+                if not str(entry.get(k) or "").strip():
+                    self.fail("SR-02", f"sources.{label}.{k} is missing")
+
+        cited: set[str] = set()
+        for num in self.criteria:
+            sec = self.sections.get(num)
+            if not sec or not sec.tables:
+                continue
+            for row in sec.tables[0].rows:
+                if len(row) >= 3 and not is_named_test(row[0]):
+                    labels, _ = cite_of(row[2])
+                    cited.update(labels)
+                    for lbl in labels:
+                        if lbl not in declared:
+                            self.fail("SR-03", f"§{num} '{row[0]}' cites undeclared source "
+                                               f"'{lbl}'; add it to the front-matter sources map")
+        # A source may legitimately be cited outside a criterion table — the
+        # structural-findings section routinely does. Only flag labels that
+        # appear nowhere in the body at all.
+        whole = "\n".join(s.body for s in self.sections.values())
+        for unused in sorted(set(declared) - cited):
+            if unused not in whole:
+                self.fail("SR-04", f"sources.{unused} is declared but never cited")
+
     def check_confidence_diagnosis(self) -> None:
-        sec = self.sections.get(9)
+        sec = self.sections.get(DIAG)
         if not sec or not sec.tables:
-            self.fail("IT-02", "§9 confidence diagnosis has no table")
+            self.fail("IT-02", f"§{DIAG} confidence diagnosis has no table")
             return
         rows = sec.tables[0].rows
         if not rows:
-            self.fail("IT-02", "§9 confidence diagnosis is empty; every Untested and "
+            self.fail("IT-02", f"§{DIAG} confidence diagnosis is empty; every Untested and "
                                "C-grade item must be classified")
             return
         for row in rows:
             if len(row) < 4:
-                self.fail("IT-02", f"§9 row {row!r} needs item, why weak, class, action")
+                self.fail("IT-02", f"§{DIAG} row {row!r} needs item, why weak, class, action")
                 continue
             cls, action = row[2].strip().lower(), row[3].strip()
             if not any(c in cls for c in CLASSES):
-                self.fail("IT-03", f"§9 '{row[0]}' has class '{row[2]}'; must be one of {sorted(CLASSES)}")
+                self.fail("IT-03", f"§{DIAG} '{row[0]}' has class '{row[2]}'; must be one of {sorted(CLASSES)}")
             if not action:
-                self.fail("IT-03", f"§9 '{row[0]}' has no action")
+                self.fail("IT-03", f"§{DIAG} '{row[0]}' has no action")
 
     def check_handoff(self) -> None:
-        sec = self.sections.get(12)
+        sec = self.sections.get(HANDOFF)
         if not sec or not sec.tables or not sec.tables[0].rows:
-            self.fail("PC-03", "§12 primary research handoff is empty; every report ends by "
+            self.fail("PC-03", f"§{HANDOFF} primary research handoff is empty; every report ends by "
                                "generating the questions it could not answer")
 
     def check_out_of_scope_body(self) -> None:
-        sec = self.sections.get(10)
+        sec = self.sections.get(SCOPE)
         if sec and not sec.body.strip():
-            self.fail("SC-02", "§10 out of scope is blank in the body")
+            self.fail("SC-02", f"§{SCOPE} out of scope is blank in the body")
 
     def run(self) -> list[str]:
         for name in dir(self):
@@ -358,7 +418,18 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("report", help="path to the report markdown file")
     ap.add_argument("--quiet", action="store_true", help="suppress the deferred-checks list")
+    ap.add_argument("--skip", default="", metavar="CRITERIA",
+                    help="comma-separated criteria to exclude, e.g. --skip pain. "
+                         "Use only when a criterion is deliberately out of scope; "
+                         "the skip is printed in the review.")
     args = ap.parse_args()
+
+    skip = {s.strip() for s in args.skip.split(",") if s.strip()}
+    unknown = skip - set(CRITERION_SECTIONS.values())
+    if unknown:
+        print(f"FAIL  [FM-00]  unknown --skip criteria {sorted(unknown)}; "
+              f"valid: {sorted(CRITERION_SECTIONS.values())}")
+        return 1
 
     text = open(args.report, encoding="utf-8").read()
     try:
@@ -367,9 +438,12 @@ def main() -> int:
         print(f"FAIL  [FM-00]  {e}")
         return 1
 
-    failures = Checker(meta, parse_sections(body)).run()
+    failures = Checker(meta, parse_sections(body), skip).run()
 
     print(f"# Gate 1 review — {args.report}\n")
+    if skip:
+        print(f"**Criteria excluded from this run: {', '.join(sorted(skip))}.** "
+              f"The report is incomplete by construction, not by accident.\n")
     if failures:
         for f in sorted(failures):
             print(f)
