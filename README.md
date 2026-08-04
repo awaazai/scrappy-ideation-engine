@@ -128,7 +128,9 @@ instruction. That record is how you audit a run you did not watch.
 ```
 prompts/
   pivot-idea-research-prompt.md    the governing prompt — this is the engine
+  brief-expansion-prompt.md        expands one finalist summary into a full brief
   critic-research-prompt.md        audits and improves the prompt itself
+  critic-sops-prompt.md            audits and improves the SOPs below
 sops/
   research-company-advantages.md       founder-market fit, reusable assets
   research-problem-opportunities.md    divergent territory generation
@@ -492,7 +494,70 @@ Save outputs to `runs/`. That directory is gitignored.
 
 ---
 
+## Expanding a finalist into a brief
+
+Once you have decided a finalist is worth the effort,
+[brief-expansion-prompt.md](prompts/brief-expansion-prompt.md) turns one
+executive summary into a completed
+[Scrappy Idea Brief](templates/scrappy-idea-brief.md). It is a **second pass on
+one idea**, not part of the run — expanding every candidate is the fastest way to
+turn a screen into a business-plan exercise, so the prompt refuses more than two
+at a time.
+
+What the pass actually does: maps the summary's fifteen sections onto the brief's
+ten, spends a `45 minutes × ideas` top-up budget on the gaps the summary was never
+asked to fill — the validation plan per assumption, the wedge, the unfair-advantage
+claim — extracts five assumptions ordered by decision impact with confidence tied
+to evidence quality, and rebuilds the case against the idea without the summary's
+word limit.
+
+It writes for a specific reader: **a teammate who will score the brief against
+[the scorecard](templates/scrappy-idea-scorecard.md) and has no background in the
+domain.** So the budget is 2,100–2,900 words with a per-section ceiling, spent
+unevenly — the problem and the solution get roughly 45% of it and carry the domain
+education, everything else is held short. Jargon is explained at first use, and a
+scorability pass confirms all eleven scorecard judgments are reconstructible from
+evidence in the section the scorer will look in. The brief still names no score
+and no criterion; supplying the evidence and asserting the conclusion are
+different things.
+
+The governing constraint is that **expansion adds detail, not confidence**. Labels
+carry forward unchanged, priority ratings can fall but never rise without a new
+cited source, and every movement lands in an expansion log written alongside the
+brief. If top-up research downgrades a dimension to Weak, that goes at the top of
+§9 rather than being written around — a finalist failing its own gate on second
+look is the most valuable thing this pass can find.
+
+```bash
+cd ideation-engine
+claude "Read prompts/brief-expansion-prompt.md and use it as the governing \
+instructions. Expand runs/2026-08-04-run/01-<idea-slug>.md. Use \
+runs/2026-08-04-run/00-process-memo.md and company-info.md as supporting input, \
+and templates/scrappy-idea-brief.md as the section structure. Set M = 1 and \
+RESEARCH = topup. Use web search. Write the output to \
+runs/2026-08-04-brief-<idea-slug>.md"
+```
+
+In a chat tool, attach the summary, the process memo, `company-info.md`, and
+`templates/scrappy-idea-brief.md`, then paste the prompt with the Run
+configuration block filled in. Set `RESEARCH = none` where there is no browsing —
+you get a brief built only from the run, with the gaps left as `Unknown`.
+
+Before anything else it checks its inputs — the summary, the brief template, and
+`company-info.md` are required, and a missing or unusable one gets asked for
+rather than worked around. That gate is not waivable by `skip checkpoints`,
+because an assumption cannot stand in for a missing input. The process memo is
+asked for once and the run proceeds without it if you don't have it.
+
+Then there is one checkpoint, before writing: the gap register and the research
+plan. `skip checkpoints` waives that one as drafted, same as the engine.
+
+---
+
 ## Improving the prompt itself
+
+Two adversarial critics ship with the engine: one for the research prompt, below,
+and one for the SOPs it delegates to — see [Improving the SOPs](#improving-the-sops).
 
 [critic-research-prompt.md](prompts/critic-research-prompt.md) is a separate,
 adversarial prompt that audits the research prompt. It scores it across 20
@@ -594,7 +659,8 @@ A total at or above target with any dimension below 3 is a failing audit, and
 the loop keeps running on that dimension. The critic can also call a halt
 itself, which the harness honours unless you pass `--ignore-critic-halt`.
 
-**Output.** Everything lands in `runs/critic-loop/<timestamp>/`:
+**Output.** Everything lands in `runs/critic-loop/<timestamp>/` — or
+`runs/sop-critic-loop/<timestamp>/` when auditing the SOPs:
 
 ```
 config.json  prompt-before.md  prompt-final.md  state.json  summary.md
@@ -605,8 +671,9 @@ iter-01/  audit.md  audit-metrics.json  recommendations.md
 
 Read `summary.md` first — it carries the score history, per-iteration word
 deltas, and the stop reason. The winning version is written back to
-`prompts/pivot-idea-research-prompt.md` (`--write-back best|final|none`), so
-`git diff` shows exactly what changed. An interrupted or failed run still
+`prompts/pivot-idea-research-prompt.md` — or split back into `sops/*.md` on a
+SOP run — under `--write-back best|final|none`, so `git diff` shows exactly what
+changed. An interrupted or failed run still
 writes its state; continue it with `--resume runs/critic-loop/<timestamp>`.
 
 **Resuming an iteration that died mid-flight.** An audit is the expensive half
@@ -662,6 +729,57 @@ Put any of this in a TOML file and pass `--config`; see
 [scripts/critic-loop.example.toml](scripts/critic-loop.example.toml). `--help`
 lists every flag.
 
+### Improving the SOPs
+
+The master prompt orchestrates; the nine files in [sops/](sops/) are where the
+actual research method lives. [critic-sops-prompt.md](prompts/critic-sops-prompt.md)
+audits them the same way, with one structural difference: it takes the research
+prompt as **read-only** input and judges each SOP against the call site that
+invokes it.
+
+That is the headline check. Its first discovery step builds a **call-site map** —
+every place the prompt says *apply this file*, what it supplies at that moment,
+what it demands back, and what it does with the result. Three failures fall out
+of the map and none of them are visible from inside a single file:
+
+- **Undelivered** — the prompt demands an artifact no SOP produces
+- **Unreachable** — an SOP produces something no call site consumes
+- **Vocabulary drift** — the SOP writes `Hypothesis` where the prompt's cap keys
+  off something else, so the cap never fires
+
+It also scores twenty SOP-specific dimensions, runs a fifteen-family failure
+taxonomy (conclusion without method, checklist theatre, completion-test rubber
+stamp, compression damage, unbounded search cost, and so on), and adds up what
+the whole set demands per territory against the run's research budget.
+
+Two rules keep it honest about the artifact's nature. It may never rename a file
+or change a frontmatter `name:`, because the prompt routes by exact filename. And
+its bloat ceiling is tighter than the research prompt's — 1.25× baseline rather
+than 1.5×, with per-file growth flagged separately — because these files are
+valuable *because* they are short. An SOP that doubles in length to become more
+rigorous gets read less carefully at exactly the moment it matters.
+
+```bash
+# audit only, no edits — start here
+./scripts/critic_loop.py --target sops --audit-only
+
+# the full loop; selecting sops also switches the critic prompt,
+# the runs directory, and the bloat ceiling
+./scripts/critic_loop.py --target sops --max-iterations 3 --max-cost-usd 25
+```
+
+The nine files are bundled into one artifact for the audit, so cross-file
+findings — duplicated ground, unstated boundaries, drifted vocabulary — are
+reachable. The improver returns the whole bundle and the harness splits it back
+into `sops/*.md`. A returned bundle that renames a file, drops one, adds one,
+loses frontmatter, or comes back at under 40% of a file's length is refused
+before anything is written.
+
+Findings whose real fix belongs in the research prompt are **reported, never
+applied**: they land in section H2 as a table of caller-side defects, ready to
+paste into the research critic's loop. That section is structurally out of the
+improver's reach — it is only ever handed section G.
+
 ---
 
 ## Adapting it
@@ -711,8 +829,8 @@ but a mismatch produces inconsistent scoring.
   Models without browsing will produce confident, uncited, unusable output.
 - **This is a screen.** An executive summary is 1,200–1,800 words and stops at
   the first test. Expanding one into
-  [scrappy-idea-brief.md](templates/scrappy-idea-brief.md) is a separate, later,
-  human-driven pass.
+  [scrappy-idea-brief.md](templates/scrappy-idea-brief.md) is a separate, later
+  pass — see [Expanding a finalist into a brief](#expanding-a-finalist-into-a-brief).
 
 ---
 
