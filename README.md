@@ -497,12 +497,17 @@ Save outputs to `runs/`. That directory is gitignored.
 ## Expanding a finalist into a brief
 
 Once you have decided a finalist is worth the effort,
-[brief-expansion-prompt.md](prompts/brief-expansion-prompt.md) turns one
-executive summary into a completed
-[Scrappy Idea Brief](templates/scrappy-idea-brief.md). It is a **second pass on
-one idea**, not part of the run — expanding every candidate is the fastest way to
-turn a screen into a business-plan exercise, so the prompt refuses more than two
-at a time.
+[brief-expansion-prompt.md](prompts/brief-expansion-prompt.md) turns an executive
+summary into a completed
+[Scrappy Idea Brief](templates/scrappy-idea-brief.md). It is a **second pass on a
+selected idea**, not part of the run. Pass several summaries in one call and you
+get one brief per idea — each expanded independently, fully self-contained, no
+cross-references — emitted as brief-then-log pairs in recommendation order.
+Research is shared only where the gap is genuinely the same, and depth is
+protected before count: if the budget will not carry them all at full depth, it
+expands what it can and names what it skipped. Expanding *every* finalist is still
+the fastest way to turn a screen into a business-plan exercise; two or three is
+usually the honest number.
 
 What the pass actually does: maps the summary's fifteen sections onto the brief's
 ten, spends a `45 minutes × ideas` top-up budget on the gaps the summary was never
@@ -516,10 +521,20 @@ It writes for a specific reader: **a teammate who will score the brief against
 domain.** So the budget is 2,100–2,900 words with a per-section ceiling, spent
 unevenly — the problem and the solution get roughly 45% of it and carry the domain
 education, everything else is held short. Jargon is explained at first use, and a
-scorability pass confirms all eleven scorecard judgments are reconstructible from
-evidence in the section the scorer will look in. The brief still names no score
-and no criterion; supplying the evidence and asserting the conclusion are
-different things.
+scorability pass confirms each scorecard judgment is reconstructible from evidence
+in the section the scorer will look in. The brief still names no score and no
+criterion; supplying the evidence and asserting the conclusion are different
+things.
+
+Two shape decisions follow from that reader. **The brief ends at §9** — §10
+Customer validation is omitted entirely, with no heading and no placeholder,
+because this pass cannot produce validation evidence and should not look like it
+did. The scorer records early validation as `Not yet scored`, and the expansion log
+says so. And the output is **flat, simple Markdown that pastes cleanly into a
+Google Doc**: `#` and `##` headings, bold sub-field lines, single-level bullets,
+plain-URL links, and only two tables — the header and the assumptions table.
+No nested bullets, code fencing, footnotes, or HTML to arrive as literal
+characters in the doc.
 
 The governing constraint is that **expansion adds detail, not confidence**. Labels
 carry forward unchanged, priority ratings can fall but never rise without a new
@@ -531,11 +546,11 @@ look is the most valuable thing this pass can find.
 ```bash
 cd ideation-engine
 claude "Read prompts/brief-expansion-prompt.md and use it as the governing \
-instructions. Expand runs/2026-08-04-run/01-<idea-slug>.md. Use \
-runs/2026-08-04-run/00-process-memo.md and company-info.md as supporting input, \
-and templates/scrappy-idea-brief.md as the section structure. Set M = 1 and \
-RESEARCH = topup. Use web search. Write the output to \
-runs/2026-08-04-brief-<idea-slug>.md"
+instructions. Expand runs/2026-08-04-run/01-<slug>.md and \
+runs/2026-08-04-run/02-<slug>.md. Use runs/2026-08-04-run/00-process-memo.md and \
+company-info.md as supporting input, and templates/scrappy-idea-brief.md as the \
+section structure. RESEARCH = topup. Use web search. Write the output to \
+runs/2026-08-04-briefs.md"
 ```
 
 In a chat tool, attach the summary, the process memo, `company-info.md`, and
@@ -656,8 +671,21 @@ harness, not left to the model's judgement:
 | `--stop-on-regression` | the score falls — `--revert-on-regression` restores the previous version |
 
 A total at or above target with any dimension below 3 is a failing audit, and
-the loop keeps running on that dimension. The critic can also call a halt
-itself, which the harness honours unless you pass `--ignore-critic-halt`.
+the loop keeps running on that dimension.
+
+The critic can also call a halt or escalate to you, and the harness honours it —
+but only at an iteration boundary, and only for something it cannot count
+itself. Two filters apply, unless you pass `--ignore-critic-halt`:
+
+- **A halt citing a condition the harness counts is overruled.** Iterations,
+  scores, stalls, regressions and bloat are all measured here; a critic citing
+  one of them has mis-read the loop state, and the run says so and continues.
+- **A halt raised at `AUDIT`, when that audit produced recommendations, is
+  deferred to the end of the iteration.** Stopping there would discard an audit
+  already paid for, on a prediction about a `VERIFY` that has not run. The
+  changes are applied and verified first; if the critic still wants to stop, it
+  says so at `VERIFY` and the loop stops with a measured result behind it.
+  Deferred halts are logged and listed in `summary.md`, never dropped.
 
 **Output.** Everything lands in `runs/critic-loop/<timestamp>/` — or
 `runs/sop-critic-loop/<timestamp>/` when auditing the SOPs:

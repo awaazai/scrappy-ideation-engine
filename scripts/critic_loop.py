@@ -1026,6 +1026,14 @@ everything above.
   input block is read-only context.
 - No human will answer a question mid-run. Where an input is missing, state the
   assumption and continue.
+- The harness counts iterations, scores, stalls, regressions and growth itself,
+  and applies those stop conditions without your help. Never set `halt` or
+  `escalate-to-operator` for one of them, and never on a prediction about what a
+  later pass might score. `halt` means there is nothing left worth doing now;
+  `escalate-to-operator` means a blocker exists **now** that editing this
+  artifact cannot fix. Anything conditional on a future result is not either of
+  those — advance your recommendations, set `continue`, and say what you would
+  want decided in the section that carries findings the loop does not apply.
 - Emit exactly the sections your mode requires, in order, with section K last.
 - Then, after section K and as the very last thing in your response, emit one
   machine-parsed metrics block. It must be valid JSON, must use the keys below,
@@ -1442,6 +1450,9 @@ class LoopState:
     best_score: float | None = None
     best_iteration: int = 0
     stop_reason: str = ""
+    # Halts and escalations the critic raised mid-iteration and the loop
+    # completed the iteration anyway. Kept so the operator still sees them.
+    deferred_stops: list[str] = field(default_factory=list)
     iterations: list[dict[str, Any]] = field(default_factory=list)
     tokens_in: int = 0
     tokens_out: int = 0
@@ -1685,8 +1696,19 @@ def resolve(cfg: dict[str, Any], key: str) -> Path | None:
 
 
 def evaluate_stops(
-    cfg: dict[str, Any], state: LoopState, metrics: Metrics, words: int
+    cfg: dict[str, Any],
+    state: LoopState,
+    metrics: Metrics,
+    words: int,
+    *,
+    phase: str = "verify",
+    has_recs: bool = False,
 ) -> str | None:
+    """Decide whether the loop stops here.
+
+    `phase` is where in the iteration this is being asked. Score-driven
+    conditions apply identically at both, but a stop the critic asks for is only
+    binding at an iteration boundary — see the halt handling below."""
     target = float(cfg["target_score"])
     floor = float(cfg["min_dimension"])
     min_dim = metrics.min_dimension
@@ -1719,30 +1741,43 @@ def evaluate_stops(
                     f"{gain_per_1k:+.1f} points per 1,000 added words)"
                 )
 
-    if not cfg["ignore_critic_halt"]:
-        if metrics.recommendation.startswith("halt"):
-            # Stop conditions 1/2/3/4/6 are counted by the harness, which has the
-            # real iteration number and score history; 5 and 7 are the critic's
-            # judgement calls. Reaching this line means the countable ones were
-            # all evaluated above and none fired, so a halt citing one of them is
-            # the model mis-reading the loop state — do not obey it.
-            claimed = (metrics.stop_condition or "").strip()
-            number = re.match(r"\s*(\d)", claimed)
-            if number and number.group(1) in {"1", "2", "3", "4", "6"}:
-                warn(
-                    f"critic asked to halt on condition {claimed!r}, but the harness "
-                    f"counts iteration {state.iteration} of {cfg['max_iterations']} "
-                    f"at {metrics.total_score:g}/{target:g} — that condition does not "
-                    "hold. Continuing; pass --ignore-critic-halt to silence this class "
-                    "of disagreement entirely."
-                )
-            else:
-                return (
-                    "critic recommends halt: "
-                    f"{metrics.rationale or claimed or 'no reason given'}"
-                )
-        if metrics.recommendation.startswith("escalate"):
-            return f"critic escalates to operator: {metrics.rationale or 'no reason given'}"
+    if not cfg["ignore_critic_halt"] and metrics.recommendation.startswith(
+        ("halt", "escalate")
+    ):
+        escalating = metrics.recommendation.startswith("escalate")
+        verb = "escalates to operator" if escalating else "recommends halt"
+        claimed = (metrics.stop_condition or "").strip()
+        reason = metrics.rationale or claimed or "no reason given"
+
+        # Stop conditions 1/2/3/4/6 are counted by the harness, which has the
+        # real iteration number and score history; 5 and 7 are the critic's
+        # judgement calls. Reaching this line means the countable ones were all
+        # evaluated above and none fired, so a halt citing one of them is the
+        # model mis-reading the loop state — do not obey it.
+        number = re.match(r"\s*(\d)", claimed)
+        if number and number.group(1) in {"1", "2", "3", "4", "6"}:
+            warn(
+                f"critic {verb} on condition {claimed!r}, but the harness counts "
+                f"iteration {state.iteration} of {cfg['max_iterations']} at "
+                f"{metrics.total_score:g}/{target:g} — that condition does not hold. "
+                "Continuing; pass --ignore-critic-halt to silence this class of "
+                "disagreement entirely."
+            )
+        elif phase == "audit" and has_recs:
+            # An audit that advances recommendations and then asks to stop is
+            # asking to throw away work already paid for. Whatever the critic
+            # wants the operator to decide, it can be decided just as well one
+            # APPLY and one VERIFY later — and then with a measured result
+            # instead of a prediction about one. Deferred, not discarded: it is
+            # re-raised at VERIFY if it still holds, and recorded either way.
+            state.deferred_stops.append(f"iteration {state.iteration}: {verb} — {reason}")
+            log(
+                f"    critic {verb} mid-iteration ({reason}) — deferring the "
+                "decision until this iteration's changes have been applied and "
+                "verified"
+            )
+        else:
+            return f"critic {verb}: {reason}"
 
     return None
 
@@ -2030,25 +2065,29 @@ def run(cfg: dict[str, Any]) -> int:
                 "recommendation_ids": audit_metrics.recommendation_ids,
             }
 
-            stop = evaluate_stops(cfg, state, audit_metrics, words)
+            # On a resumed iteration prefer the file on disk: it is what the
+            # aborted run was about to apply, and it may have been hand-pruned.
+            # Read before the stop check, because whether this audit produced
+            # applicable work decides whether a critic-requested stop binds now
+            # or after the work lands.
+            recommendations = (
+                resumed.recommendations if resumed else extract_section(audit_text, "G", "H")
+            )
+            has_recs = bool(recommendations and "REC-" in recommendations)
+
+            stop = evaluate_stops(
+                cfg, state, audit_metrics, words, phase="audit", has_recs=has_recs
+            )
             if cfg["audit_only"]:
                 stop = stop or "audit-only mode"
+            if not stop and not has_recs:
+                stop = "5 diminishing returns (audit advanced no recommendations)"
             if stop:
                 state.stop_reason = stop
                 state.iterations.append(record)
                 log(f"  stopping: {stop}")
                 break
-
-            # On a resumed iteration prefer the file on disk: it is what the
-            # aborted run was about to apply, and it may have been hand-pruned.
-            recommendations = (
-                resumed.recommendations if resumed else extract_section(audit_text, "G", "H")
-            )
-            if not recommendations or "REC-" not in recommendations:
-                state.stop_reason = "5 diminishing returns (audit advanced no recommendations)"
-                state.iterations.append(record)
-                log(f"  stopping: {state.stop_reason}")
-                break
+            assert recommendations
             (iter_dir / "recommendations.md").write_text(recommendations, encoding="utf-8")
 
             # ---- APPLY -------------------------------------------------------
@@ -2246,6 +2285,8 @@ def run(cfg: dict[str, Any]) -> int:
 
     log("\n=== aborted ===" if failed else "\n=== done ===")
     log(f"stop reason: {state.stop_reason}")
+    for deferred in state.deferred_stops:
+        log(f"deferred:    {deferred}")
     log(
         f"score: {state.baseline_score:g} -> "
         f"{state.score_history[-1] if state.score_history else '?'} "
@@ -2363,6 +2404,13 @@ def write_summary(
 ## Applied recommendations
 
 {", ".join(state.applied_changes) or "none"}
+
+## Deferred halts and escalations
+
+{chr(10).join(f"- {d}" for d in state.deferred_stops) or "none"}
+
+Raised by the critic mid-iteration and deferred so the iteration could finish.
+Read them: each one is a decision the critic wanted from you.
 
 ## Files
 
