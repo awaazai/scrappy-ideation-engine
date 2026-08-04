@@ -8,7 +8,9 @@ idea is worth the effort.
 Do not ask the research run to fill this in. Expanding every candidate into a
 full brief is the fastest way to turn a screen into a business-plan exercise.
 
-Copy this file per idea. Replace `[IDEA NAME]` and fill each section.
+Copy this file per idea. Replace `[IDEA NAME]` and fill each section — by hand,
+or by running `prompts/brief-expansion-prompt.md` against one selected finalist
+summary as a separate second pass.
 
 ---
 
