@@ -14,11 +14,15 @@ the SOP files to be present.
 - **Decision this informs:** [INSERT — e.g. "whether to spend four weeks on paid pilots"]
 - **Geography:** [INSERT]
 - **Data window:** [INSERT — e.g. "2023-01-01 to today"]
-- **Company file:** [INSERT filename; the only source of internal evidence]
 
 Complete the run without asking for clarification. Where information is
 unavailable, record `Unknown`, classify it in the confidence diagnosis, and
 continue.
+
+**This pass takes no company file.** All three criteria are settled from public
+sources. Do not reach for internal evidence, and do not grade the opportunity
+against how well suited any particular team is to it — that is a separate
+question and this report does not answer it.
 
 ---
 
