@@ -39,14 +39,14 @@ For each barrier record the historical and current condition, evidence, magnitud
 
 Translate findings into ICP, wedge, buyer, pricing, delivery, data, GTM, kill criteria, and experiments.
 
-### 8. Handle no precedents
+### 8. Bound the effort and handle no precedents
 
-Record searches, extend to adjacent industries and predecessor technologies, mark the result inconclusive, and never treat absence as proof of whitespace.
+If three or more attempts are already documented with clear failure evidence, stop the ledger and move to diagnosis (step 4) rather than continuing to add attempts. If no precedents are found, record searches, extend to adjacent industries and predecessor technologies, mark the result inconclusive, and never treat absence as proof of whitespace.
 
 ## Output contract
 
-| Attempt | Period | ICP/buyer | Mechanism | Outcome | Failure evidence | Status/confidence | Source |
-|---|---|---|---|---|---|---|---|
+| Attempt | Period | ICP/buyer | Mechanism | Outcome | Failure evidence | Evidence status (Verified / Triangulated inference / Hypothesis / Unknown) | Confidence | Source |
+|---|---|---|---|---|---|---|---|---|
 
 Also provide failure synthesis, persistent versus changed constraints, whether the proposal overcomes them, design implications, priority failure mode, and kill evidence.
 

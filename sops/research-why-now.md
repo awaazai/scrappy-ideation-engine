@@ -52,4 +52,4 @@ Provide the timing hypothesis, historical baseline, causal chain, competitive ti
 
 ## Completion test
 
-Confirm a dated change, threshold, causal mechanism, affected customer, and counterevidence.
+Before finalizing, locate in your own output: one dated source with an effective date (not a publication date), one sentence stating the pre-change baseline, and one piece of counterevidence you searched for and either found or explicitly ruled out. If any of the three is missing from the written output, the analysis is incomplete regardless of confidence stated elsewhere.

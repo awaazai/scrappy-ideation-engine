@@ -53,7 +53,9 @@ Flag generic “AI assistant/copilot for X” concepts. Retain only when the ter
 
 ## Output contract
 
-| ID | Problem territory | ICP and buyer | Broken workflow | Company assets | Why now | Budget pool | Method | Adjacent/ambitious | Disconfirming question |
+| ID | Problem territory | ICP and buyer | Broken workflow | Company assets | Why now | Budget pool | Method | Adjacent/ambitious | Reuse tag | Disconfirming question |
+
+Reuse tag: mark each territory `reuses-assets`, `no-reuse`, or `industry-independent` as applicable.
 |---|---|---|---|---|---|---|---|---|---|
 
 Also provide coverage by ICP, workflow, and method; duplicates merged; and domains not explored. Do not include scores or rankings.

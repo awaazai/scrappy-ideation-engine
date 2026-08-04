@@ -59,7 +59,7 @@ Apply the supplied founder-market-fit rubric. Above 3 requires named relevant ex
 
 ## Output contract
 
-| Asset | Evidence and source | Status | Confidence | Rarity | Imitability | Durability | Opportunity leverage |
+| Asset | Evidence and source | Evidence status (Verified / Triangulated inference / Hypothesis / Unknown) | Confidence | Rarity | Imitability | Durability | Opportunity leverage |
 |---|---|---|---|---|---|---|---|
 
 Also provide the strongest asset combinations, material liabilities, opportunity-specific founder-fit implications, Unknowns, and fastest verification actions.

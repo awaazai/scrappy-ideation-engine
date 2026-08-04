@@ -35,23 +35,31 @@ Estimate ranges for events, time per event, people and labor cost, failure rate,
 
 Map the current cost center, recipient, contract owner, purchasing trigger, buyer, approval threshold, mandatory versus discretionary status, and what must be displaced or expanded.
 
-### 6. Test urgency and priority
+### 6. Build the target-account method
+
+Name the actual sources that would produce a list of 100 real target accounts for this ICP — a licensing registry, association directory, marketplace listing, regulatory filing set, job-postings signal, or comparable dataset. State how each source is filtered to this ICP. If no such method can be named, report that finding directly; do not substitute a plausible-sounding description.
+
+### 7. Test urgency and priority
 
 Look for deadlines, incidents, audits, revenue targets, executive mandates, rising costs, customer demands, or enforcement. Compare the problem with other ICP priorities.
 
-### 7. Seek negative evidence
+### 8. Seek negative evidence
 
 Search for low adoption, non-payment, good-enough workarounds, long replacement cycles, users without influence, diffuse benefits, and complaints concentrated among non-buyers.
 
-### 8. Score conservatively
+### 9. Score conservatively
 
 Above 3 requires spend, budget, labor, measurable cost, risk, or procurement evidence. A 5 requires mission-critical consequences for the precise ICP. Cap at 3 when the central claim is Hypothesis or Unknown.
+
+### 10. Bound the effort
+
+If a decisive economic signal (step 4) or budget owner (step 5) is not found after checking the top two source tiers in step 3, stop searching, mark the claim Unknown, apply the required cap, and move to the next territory. Do not spend remaining time chasing a third-tier source for a claim already capped at 3.
 
 ## Output contract
 
 Provide a pain statement, actor and budget map, pain-economics formulas and ranges, willingness-to-pay assessment, conservative score, downside trigger, and Unknowns.
 
-| Claim | Metric or signal | Source | Evidence status | Confidence | Applicability | Counterevidence |
+| Claim | Metric or signal | Source | Evidence status (Verified / Triangulated inference / Hypothesis / Unknown) | Confidence | Applicability | Counterevidence |
 |---|---|---|---|---|---|---|
 
 ## Completion test

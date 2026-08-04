@@ -35,6 +35,8 @@ Determine budget cycle, authority, threshold, onboarding, security, legal, priva
 
 Model lead identification, meeting, qualification, evaluation, review, contract, implementation, invoice, and payment. Do not conflate signature and payment.
 
+If this stage mapping shows a sales cycle that structurally exceeds the stated runway, or a procurement/security gate with no identified path through it, stop here, record the finding as the downside trigger, and do not proceed to steps 7–9 for this territory.
+
 ### 7. Test pricing and economics
 
 Estimate price, margin including manual work, implementation cost, support, ROI, payback, and buyer authority. Flag services that cannot become scalable.
@@ -55,7 +57,7 @@ Apply all four speed rubrics. Cap at 3 when a timeline depends mainly on Hypothe
 
 Provide buyer map, smallest sellable solution, discovery plan, timeline scenarios, pricing and margin check, speed scores, downside triggers, and fastest test.
 
-| Dependency/stage | Owner | Evidence | Base duration | Downside duration | Blocker |
+| Dependency/stage | Owner | Evidence status (Verified / Triangulated inference / Hypothesis / Unknown) | Base duration | Downside duration | Blocker |
 |---|---|---|---:|---:|---|
 
 ## Completion test

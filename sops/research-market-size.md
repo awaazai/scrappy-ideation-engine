@@ -19,6 +19,8 @@ Specify product, ICP filters, buyer, geography, use case, initial wedge, expansi
 
 Use registries, government data, filings, directories, associations, installed bases, and company lists. Apply geography, industry, size, maturity, regulation, trigger, and ability-to-buy filters. Avoid overlap.
 
+Reconcile this count against the target-account list built for buyer accessibility research. If they disagree, use the smaller number and state which method produced it.
+
 ### 3. Estimate annual revenue per customer
 
 Use competitor pricing, current spend, displaced cost, value, procurement thresholds, comparable products, and user-provided contracts. Separate price, usage, take rate, seats, and expansion. Label uncertainty.
@@ -51,12 +53,16 @@ Identify the most sensitive variable, counting error, pricing uncertainty, adopt
 
 Score the plausible outcome, not the most optimistic TAM. Cap at 3 if customer count or pricing rests mainly on Hypothesis or Unknown.
 
+### 11. Bound the effort
+
+If a defensible customer count (step 2) cannot be produced from two source tiers, or if no comparable pricing evidence (step 3) exists after checking competitor pricing and one adjacent-category proxy, stop building further scenarios, mark the input Unknown, apply the required cap, and report the gap rather than completing steps 4–9 in full.
+
 ## Output contract
 
 Provide market definition, customer-count and pricing derivations, market layers, $100M scenarios, sensitivities, sources, score, and downside trigger.
 
-| Case | Qualified customers | Annual revenue/customer | Annual market revenue | Key assumptions |
-|---|---:|---:|---:|---|
+| Case | Qualified customers | Annual revenue/customer | Annual market revenue | Key assumptions | Evidence status (Verified / Triangulated inference / Hypothesis / Unknown) |
+|---|---:|---:|---:|---|---|
 
 ## Completion test
 

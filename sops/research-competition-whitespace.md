@@ -51,12 +51,16 @@ Specify first ICP, workflow, outcome, switching reason, channel, expansion, and 
 
 A Competitive Intensity score of 5 requires credible demand and genuine whitespace. Cap at 3 if search coverage or demand evidence is weak.
 
+### 11. Bound the effort
+
+If, after checking direct products and one adjacent category (steps 3–4), no evidence of paid alternatives or documented demand has surfaced, stop searching, mark the gap hypothesis Unknown, apply the required cap, and move to step 8. Do not spend remaining time exhausting the terminology matrix once a decisive gap or crowding signal has already appeared.
+
 ## Output contract
 
 Provide search coverage, alternative landscape, gap hypotheses, whitespace-versus-failure conclusion, incumbent scenario, wedge, score, downside trigger, and Unknowns.
 
-| Alternative | Type | ICP/buyer | Why it wins | Weakness | Price/spend | Switching cost | Source |
-|---|---|---|---|---|---|---|---|
+| Alternative | Type | ICP/buyer | Why it wins | Weakness | Price/spend | Switching cost | Evidence status (Verified / Triangulated inference / Hypothesis / Unknown) | Source |
+|---|---|---|---|---|---|---|---|---|
 
 ## Completion test
 
