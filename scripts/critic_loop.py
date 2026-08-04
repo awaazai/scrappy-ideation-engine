@@ -8,12 +8,17 @@
 # ]
 # ///
 """
-Agentic loop between the critic prompt and the pivot-idea research prompt.
+Agentic loop between a critic prompt and the artifact it audits.
 
     AUDIT (critic model) -> APPLY (improver model) -> VERIFY (critic model) -> repeat
 
-Each iteration is written to runs/critic-loop/<timestamp>/iter-NN/ so every score,
-recommendation, patch, and prompt version is auditable and the loop is resumable.
+Two targets. `--target prompt` (the default) audits the pivot-idea research
+prompt. `--target sops` audits the nine sops/research-*.md files as one bundled
+artifact, with the research prompt supplied as read-only context so the critic
+can check each SOP against the call site that invokes it.
+
+Each iteration is written to runs/<loop>/<timestamp>/iter-NN/ so every score,
+recommendation, patch, and artifact version is auditable and the loop is resumable.
 
 The critic and the improver can run on different models and different providers:
 
@@ -35,7 +40,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sys
 import time
 import tomllib
@@ -79,8 +83,12 @@ DEFAULTS: dict[str, Any] = {
     "request_timeout": 1800.0,
     "max_retries": 3,
     "max_cost_usd": 0.0,  # 0 = unlimited
+    # what is under audit: the research prompt, or the SOP set it delegates to
+    "target": "prompt",
     # inputs
     "prompt": "prompts/pivot-idea-research-prompt.md",
+    # Both of these are target-dependent. The values here are the ones for
+    # --target prompt; --target sops swaps in its own unless you set them.
     "critic": "prompts/critic-research-prompt.md",
     "scorecard": "templates/scrappy-idea-scorecard.md",
     "brief": "templates/scrappy-idea-brief.md",
@@ -318,6 +326,80 @@ def fill_block(text: str, tag: str, value: str) -> str:
     if not pattern.search(text):
         return f"{text}\n\n<{tag}>\n{value}\n</{tag}>\n"
     return pattern.sub(lambda m: f"{m.group(1)}\n{value}\n{m.group(3)}", text, count=1)
+
+
+def bundle_files(paths: list[Path]) -> str:
+    """Concatenate files into one artifact, delimited by filename.
+
+    Same delimiter bundle.sh writes, so the model sees a format it already meets
+    elsewhere in this repo, and a bundle can be eyeballed as a single document."""
+    return "\n\n".join(
+        f"===== FILE: {p.name} =====\n\n{read_text(p).strip()}\n" for p in paths
+    )
+
+
+BUNDLE_DELIM = re.compile(r"^=====\s*FILE:\s*(\S+?)\s*=====\s*$", re.MULTILINE)
+
+
+def parse_bundle(text: str) -> dict[str, str]:
+    """Split a delimited bundle back into {filename: content}.
+
+    Structural problems raise rather than return a partial result: this is what
+    stands between a malformed model response and nine overwritten SOP files."""
+    matches = list(BUNDLE_DELIM.finditer(text))
+    if not matches:
+        raise LoopError(
+            "the bundle contains no '===== FILE: name =====' delimiters, so it "
+            "cannot be split back into files"
+        )
+    if text[: matches[0].start()].strip():
+        raise LoopError(
+            "the bundle has text before its first '===== FILE:' delimiter; that "
+            "content belongs to no file and would be lost"
+        )
+
+    files: dict[str, str] = {}
+    for i, m in enumerate(matches):
+        name = m.group(1)
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        body = text[m.end() : end].strip()
+        if name in files:
+            raise LoopError(f"the bundle contains {name} twice")
+        if not body:
+            raise LoopError(f"the bundle's entry for {name} is empty")
+        files[name] = body + "\n"
+    return files
+
+
+def check_bundle_update(before: str, after: str) -> dict[str, str]:
+    """Parse an updated bundle and refuse it unless it is a patch of the original.
+
+    The file set is fixed for the whole run. A rename detaches the file from
+    every call site that routes to it by name; a dropped file disappears
+    silently; a file that lost most of its words was summarised, not patched."""
+    old = parse_bundle(before)
+    new = parse_bundle(after)
+
+    missing = sorted(set(old) - set(new))
+    added = sorted(set(new) - set(old))
+    if missing or added:
+        raise LoopError(
+            "the improver changed the file set, which is not allowed"
+            + (f"; missing: {', '.join(missing)}" if missing else "")
+            + (f"; unexpected: {', '.join(added)}" if added else "")
+            + ". Files must never be added, dropped, or renamed."
+        )
+
+    for name, body in new.items():
+        was, now = word_count(old[name]), word_count(body)
+        if now < was * 0.4:
+            raise LoopError(
+                f"{name} came back at {now:,} words against {was:,} before — that "
+                "is a truncation or a summary, not a patched file"
+            )
+        if old[name].lstrip().startswith("---") and not body.lstrip().startswith("---"):
+            raise LoopError(f"{name} lost its frontmatter block")
+    return new
 
 
 def extract_section(text: str, letter: str, next_letter: str) -> str | None:
@@ -646,17 +728,17 @@ def _stub_audit(iteration: int, label: str, words: int) -> str:
     return "\n\n".join(body) + "\n"
 
 
-def _stub_apply(iteration: int, research_prompt: str) -> str:
-    """Echo the prompt back with a marker, so the >=40% length guard passes and
-    the word-delta and bloat arithmetic still get exercised."""
+def _stub_apply(iteration: int, artifact: str, updated_tag: str) -> str:
+    """Echo the artifact back with a marker, so the >=40% length guards pass and
+    the word-delta, bundle-splitting and bloat arithmetic still get exercised."""
     updated = (
-        research_prompt.rstrip()
+        artifact.rstrip()
         + f"\n\n<!-- dry-run iteration {iteration}: no edits were applied -->\n"
     )
     return (
         f"<CHANGE_LOG>\nDry run — REC-{iteration}.1 and REC-{iteration}.2 were not "
         "applied because no model was called.\n</CHANGE_LOG>\n\n"
-        f"<UPDATED_RESEARCH_PROMPT>\n{updated}\n</UPDATED_RESEARCH_PROMPT>\n"
+        f"<{updated_tag}>\n{updated}\n</{updated_tag}>\n"
     )
 
 
@@ -687,23 +769,31 @@ def _dry_run_call(
         )
         log(f"    [dry run] wrote {rel(dump)}")
 
-    # The critic and the improver wrap the prompt in different tags.
-    prompt_under_test = (
-        extract_tag(user, "RESEARCH_PROMPT")
-        or extract_tag(user, "CURRENT_RESEARCH_PROMPT")
-        or ""
-    )
-    if not prompt_under_test:
+    # The critic and the improver wrap the artifact in different tags, and the
+    # SOP audit carries the research prompt alongside the artifact — so the
+    # artifact tags are tried first, in target order.
+    artifact_under_test, updated_tag = "", "UPDATED_RESEARCH_PROMPT"
+    for tag, updated in (
+        ("SOP_SET", "UPDATED_SOP_SET"),
+        ("CURRENT_SOP_SET", "UPDATED_SOP_SET"),
+        ("RESEARCH_PROMPT", "UPDATED_RESEARCH_PROMPT"),
+        ("CURRENT_RESEARCH_PROMPT", "UPDATED_RESEARCH_PROMPT"),
+    ):
+        found = extract_tag(user, tag)
+        if found:
+            artifact_under_test, updated_tag = found, updated
+            break
+    if not artifact_under_test:
         raise LoopError(
-            f"[dry run] the assembled {label} payload contains no "
-            "<RESEARCH_PROMPT> or <CURRENT_RESEARCH_PROMPT> block — prompt "
-            "assembly is broken"
+            f"[dry run] the assembled {label} payload contains no artifact block "
+            "(<SOP_SET>, <CURRENT_SOP_SET>, <RESEARCH_PROMPT> or "
+            "<CURRENT_RESEARCH_PROMPT>) — prompt assembly is broken"
         )
 
     if label == "APPLY":
-        text = _stub_apply(iteration, prompt_under_test)
+        text = _stub_apply(iteration, artifact_under_test, updated_tag)
     else:
-        text = _stub_audit(iteration, label, word_count(prompt_under_test))
+        text = _stub_audit(iteration, label, word_count(artifact_under_test))
 
     log(f"    [dry run] no request sent · ~{estimated_in:,} input tokens would have been")
     visible = estimate_tokens(text)
@@ -932,6 +1022,8 @@ everything above.
 - Part 1's input blocks are supplied verbatim in the user message. Ignore the
   bracketed placeholder text printed inside them here.
 - The loop state for this iteration is supplied in the user message. Use it.
+- Audit only the artifact the user message names as under audit. Every other
+  input block is read-only context.
 - No human will answer a question mid-run. Where an input is missing, state the
   assumption and continue.
 - Emit exactly the sections your mode requires, in order, with section K last.
@@ -1003,6 +1095,132 @@ diff, not an excerpt, not a summary. Do not wrap it in Markdown code fences.
 </UPDATED_RESEARCH_PROMPT>
 """
 
+SOPS_APPLIER_SYSTEM = """\
+You are a precise patch implementer inside an automated improvement loop. An
+adversarial critic has audited a set of research SOP files — supplied to you as
+one bundle, each file introduced by a `===== FILE: name.md =====` delimiter —
+and produced approved, paste-ready recommendations. Your only job is to apply
+them and return the complete updated bundle.
+
+## Rules
+
+- Implement **only** the recommendations supplied below. Each names a `File`;
+  apply its `Replacement text` verbatim at the stated `Location` inside that file
+  and nowhere else, and delete whatever the recommendation names under
+  `Displaces`.
+- Change nothing else. Preserve the exact wording, ordering, headings, tables,
+  emphasis, and whitespace of every file and every region no recommendation
+  touches. Do not reformat, renumber, retitle, harmonise, or tidy anything
+  outside a recommendation's scope.
+- Return **every** file from the input bundle, in the same order, each under a
+  `===== FILE: name.md =====` delimiter reproduced character for character. Never
+  add a file, drop a file, rename a file, or alter a file's frontmatter `name:`
+  field — the research prompt routes to these files by exact filename, so a
+  rename silently detaches the SOP from every call site.
+- If a recommendation cannot be applied exactly as written — its `Current text`
+  does not appear verbatim in the named file, or its `Location` does not exist —
+  do not improvise a substitute and do not apply a partial version. Skip it and
+  record the reason.
+- These files are deliberately compressed. Apply the replacement text as given;
+  do not expand, elaborate, or add transitions around it.
+- Do not add commentary, TODOs, or editorial notes into the files themselves.
+
+## Output contract
+
+Emit exactly these two blocks, in this order, with nothing before or after them.
+
+<CHANGE_LOG>
+For each recommendation: its ID, the file, applied yes/no, what you edited, the
+before and after text, and confirmation the replacement went in verbatim. For
+anything skipped, say exactly why. Then note the per-file word count before and
+after, and confirm the file set is unchanged.
+</CHANGE_LOG>
+
+<UPDATED_SOP_SET>
+The complete updated bundle, from the first delimiter to the last file's last
+line. Not a diff, not an excerpt, not only the files you changed. Do not wrap it
+in Markdown code fences.
+</UPDATED_SOP_SET>
+"""
+
+
+@dataclass(frozen=True)
+class Target:
+    """What this run audits, and the tags and defaults that go with it."""
+
+    name: str
+    noun: str  # how the critic user message refers to it
+    artifact_tag: str  # wraps the artifact in the AUDIT/VERIFY message
+    current_tag: str  # wraps it in the APPLY message
+    updated_tag: str  # what the improver returns it in
+    supplies: tuple[str, ...]  # every artifact block this target puts in the message
+    applier_system: str
+    defaults: dict[str, Any]  # overrides applied unless the operator set them
+
+
+TARGETS: dict[str, Target] = {
+    "prompt": Target(
+        name="prompt",
+        noun="research prompt",
+        artifact_tag="RESEARCH_PROMPT",
+        current_tag="CURRENT_RESEARCH_PROMPT",
+        updated_tag="UPDATED_RESEARCH_PROMPT",
+        supplies=("RESEARCH_PROMPT",),
+        applier_system=APPLIER_SYSTEM,
+        defaults={},
+    ),
+    "sops": Target(
+        name="sops",
+        noun="SOP set",
+        artifact_tag="SOP_SET",
+        current_tag="CURRENT_SOP_SET",
+        updated_tag="UPDATED_SOP_SET",
+        # The research prompt rides along as the read-only caller.
+        supplies=("SOP_SET", "RESEARCH_PROMPT"),
+        applier_system=SOPS_APPLIER_SYSTEM,
+        defaults={
+            "critic": "prompts/critic-sops-prompt.md",
+            "runs_dir": "runs/sop-critic-loop",
+            # They are the artifact; attaching them again as reference would
+            # duplicate 3,600 words and blur what is under audit.
+            "include_sops": False,
+            # Tighter than the prompt target's 1.5x on purpose: these files are
+            # valuable because they are short, and a doubled SOP is read less
+            # carefully at exactly the moment it matters.
+            "bloat_ratio": 1.25,
+        },
+    ),
+}
+
+
+def sop_paths(cfg: dict[str, Any]) -> list[Path]:
+    sops_dir = resolve(cfg, "sops_dir")
+    paths = sorted((sops_dir or Path()).glob("research-*.md"))
+    if not paths:
+        raise LoopError(f"no research-*.md files under {rel(sops_dir or Path())}")
+    return paths
+
+
+def load_artifact(cfg: dict[str, Any], target: Target) -> str:
+    """Read whatever this run audits, as one string."""
+    if target.name == "sops":
+        return bundle_files(sop_paths(cfg))
+    return read_text(resolve(cfg, "prompt"))  # type: ignore[arg-type]
+
+
+def write_artifact(cfg: dict[str, Any], target: Target, text: str) -> str:
+    """Write it back, and describe what was written."""
+    if target.name == "sops":
+        paths = {p.name: p for p in sop_paths(cfg)}
+        files = check_bundle_update(bundle_files(list(paths.values())), text)
+        for name, body in files.items():
+            paths[name].write_text(body, encoding="utf-8")
+        return f"{len(files)} files in {rel(resolve(cfg, 'sops_dir') or Path())}/"
+    path = resolve(cfg, "prompt")
+    assert path
+    path.write_text(text, encoding="utf-8")
+    return rel(path)
+
 
 def build_critic_system(cfg: dict[str, Any], critic_text: str) -> list[SystemBlock]:
     """Critic prompt verbatim + addendum. Both stable, so the prefix caches."""
@@ -1014,12 +1232,27 @@ def build_critic_user(
     mode: str,
     iteration: int,
     cfg: dict[str, Any],
+    target: Target,
     inputs: dict[str, str],
-    research_prompt: str,
+    artifact: str,
     prior_findings: str,
     state: "LoopState",
 ) -> str:
-    blocks = [f"<RESEARCH_PROMPT>\n{research_prompt}\n</RESEARCH_PROMPT>"]
+    blocks = [
+        f"<{target.artifact_tag}>\n{artifact}\n</{target.artifact_tag}>"
+    ]
+    if target.name == "sops":
+        # The caller, not the artifact. Its call sites are what the SOPs are
+        # judged against, so the audit is meaningless without it — but an edit
+        # to it here would be silently discarded, since only sops/ is written
+        # back.
+        blocks.append(
+            "<RESEARCH_PROMPT>\nRead-only context: the governing prompt that "
+            "invokes these SOPs by filename. Audit the SOP set against the "
+            "demands it makes at each call site. Do not edit it; defects that "
+            "belong to it go in section H2.\n\n"
+            f"{inputs['research_prompt']}\n</RESEARCH_PROMPT>"
+        )
     blocks.append(f"<SCORECARD>\n{inputs['scorecard']}\n</SCORECARD>")
     blocks.append(
         f"<IDEA_BRIEF_TEMPLATE>\n{inputs['brief']}\n</IDEA_BRIEF_TEMPLATE>"
@@ -1040,6 +1273,18 @@ def build_critic_user(
         f"<PRIOR_FINDINGS>\n{prior_findings or 'NONE'}\n</PRIOR_FINDINGS>"
     )
 
+    if target.name == "sops":
+        sop_env = (
+            "- How the SOPs reach the run: attached or concatenated alongside the "
+            "research prompt, and read by the same model mid-run"
+        )
+    else:
+        sop_env = "- Supporting SOP files the prompt routes to by filename: " + (
+            "AVAILABLE at run time (supplied below in <SUPPORTING_SOPS>)"
+            if inputs.get("sops")
+            else "NOT available at run time"
+        )
+
     env = "\n".join(
         [
             "## Intended operating environment",
@@ -1050,12 +1295,7 @@ def build_critic_user(
             f"- Expected research time or token budget: {cfg['env_budget']}",
             f"- Number of ideas requested: {cfg['env_idea_count']}",
             f"- Whether a human will answer any interactive pauses: {cfg['env_interactive']}",
-            "- Supporting SOP files the prompt routes to by filename: "
-            + (
-                "AVAILABLE at run time (supplied below in <SUPPORTING_SOPS>)"
-                if inputs.get("sops")
-                else "NOT available at run time"
-            ),
+            sop_env,
             f"- Human review process after generation: {cfg['env_review']}",
         ]
     )
@@ -1079,14 +1319,15 @@ def build_critic_user(
             f"rejected_changes: {state.rejected_changes or 'none'}",
             f"deferred_changes: {state.deferred_changes or 'none'}",
             f"baseline_word_count: {state.baseline_word_count}",
-            f"current_word_count: {word_count(research_prompt)}",
+            f"current_word_count: {word_count(artifact)}",
             f"notes: {notes}",
             "</LOOP_STATE>",
         ]
     )
 
     header = (
-        f"Run mode **{mode}** for iteration {iteration}. "
+        f"Run mode **{mode}** for iteration {iteration}. Under audit: the "
+        f"{target.noun}, supplied below in <{target.artifact_tag}>. "
         f"Target score {cfg['target_score']}/100 with no dimension below "
         f"{cfg['min_dimension']}."
     )
@@ -1096,17 +1337,18 @@ def build_critic_user(
 def build_applier_user(
     *,
     iteration: int,
-    research_prompt: str,
+    target: Target,
+    artifact: str,
     recommendations: str,
     audit_verdict: str,
 ) -> str:
     return "\n\n".join(
         [
             f"Iteration {iteration}. Apply the approved recommendations to the "
-            "research prompt below and return the complete updated prompt.",
+            f"{target.noun} below and return it complete.",
             f"<AUDIT_VERDICT>\n{audit_verdict}\n</AUDIT_VERDICT>",
             f"<APPROVED_RECOMMENDATIONS>\n{recommendations}\n</APPROVED_RECOMMENDATIONS>",
-            f"<CURRENT_RESEARCH_PROMPT>\n{research_prompt}\n</CURRENT_RESEARCH_PROMPT>",
+            f"<{target.current_tag}>\n{artifact}\n</{target.current_tag}>",
         ]
     )
 
@@ -1285,7 +1527,16 @@ def find_pending_apply(run_dir: Path) -> PendingApply | None:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="critic_loop.py",
-        description="Run an agentic AUDIT -> APPLY -> VERIFY loop over the pivot-idea research prompt.",
+        description="Run an agentic AUDIT -> APPLY -> VERIFY loop over the research prompt or the SOP set.",
+    )
+
+    g = p.add_argument_group("target")
+    g.add_argument(
+        "--target",
+        choices=sorted(TARGETS),
+        help="what to audit: the research prompt, or sops/research-*.md as one "
+        "bundle with the research prompt as read-only context. Selecting sops "
+        "also switches --critic and --runs-dir unless you set them",
     )
 
     g = p.add_argument_group("models")
@@ -1383,6 +1634,7 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
     args = parser.parse_args(argv)
     cfg = dict(DEFAULTS)
     pricing = dict(PRICING)
+    explicit: set[str] = set()
 
     if args.config:
         path = Path(args.config)
@@ -1396,9 +1648,23 @@ def load_config(argv: list[str] | None = None) -> dict[str, Any]:
         if unknown:
             raise LoopError(f"unknown config keys: {', '.join(sorted(unknown))}")
         cfg.update(data)
+        explicit |= set(data)
 
     for key, value in vars(args).items():
         if value is not None:
+            cfg[key] = value
+            explicit.add(key)
+
+    target = TARGETS.get(str(cfg["target"]))
+    if target is None:
+        raise LoopError(
+            f"unknown target {cfg['target']!r}; use one of {', '.join(sorted(TARGETS))}"
+        )
+    # A target carries its own critic, runs directory and length ceiling. They
+    # are defaults, not overrides: anything the operator named on the command
+    # line or in the config file wins.
+    for key, value in target.defaults.items():
+        if key not in explicit:
             cfg[key] = value
 
     cfg["pricing"] = pricing
@@ -1486,11 +1752,19 @@ def evaluate_stops(
 # ---------------------------------------------------------------------------
 
 
-def gather_inputs(cfg: dict[str, Any]) -> dict[str, str]:
+def gather_inputs(cfg: dict[str, Any], target: Target) -> dict[str, str]:
     inputs = {
         "scorecard": read_text(resolve(cfg, "scorecard")),  # type: ignore[arg-type]
         "brief": read_text(resolve(cfg, "brief")),  # type: ignore[arg-type]
     }
+
+    if target.name == "sops":
+        # Not optional here. An SOP is only as good as the call site that
+        # invokes it, and the call sites live in the research prompt.
+        prompt_path = resolve(cfg, "prompt")
+        assert prompt_path
+        inputs["research_prompt"] = read_text(prompt_path)
+        log(f"  caller (read-only): {rel(prompt_path)}")
 
     company_path = resolve(cfg, "company_info")
     if cfg["no_company_info"]:
@@ -1510,13 +1784,13 @@ def gather_inputs(cfg: dict[str, Any]) -> dict[str, str]:
         inputs["sample"] = ""
         log("  sample output: none (static analysis only — supply one if you have a real run)")
 
-    if cfg["include_sops"]:
-        sops_dir = resolve(cfg, "sops_dir")
-        chunks = []
-        for sop in sorted((sops_dir or Path()).glob("research-*.md")):
-            chunks.append(f"===== FILE: {sop.name} =====\n\n{read_text(sop)}")
-        inputs["sops"] = "\n\n".join(chunks)
-        log(f"  SOPs attached: {len(chunks)} files")
+    if target.name == "sops":
+        # The SOPs are the artifact, not reference material alongside it.
+        inputs["sops"] = ""
+    elif cfg["include_sops"]:
+        paths = sorted((resolve(cfg, "sops_dir") or Path()).glob("research-*.md"))
+        inputs["sops"] = bundle_files(paths)
+        log(f"  SOPs attached: {len(paths)} files")
     else:
         inputs["sops"] = ""
 
@@ -1524,12 +1798,33 @@ def gather_inputs(cfg: dict[str, Any]) -> dict[str, str]:
 
 
 def run(cfg: dict[str, Any]) -> int:
-    prompt_path = resolve(cfg, "prompt")
+    target = TARGETS[str(cfg["target"])]
     critic_path = resolve(cfg, "critic")
-    assert prompt_path and critic_path
+    assert critic_path
 
+    # A critic prompt declares an input block for every artifact it expects, so
+    # a mismatch is detectable before spending anything. Pairing the wrong pair
+    # is easy — --target with a --config that names a critic — and the result is
+    # a full-price audit against the wrong contract.
     critic_text = read_text(critic_path)
-    research_prompt = read_text(prompt_path)
+    expects = {
+        t.artifact_tag for t in TARGETS.values() if f"<{t.artifact_tag}>" in critic_text
+    }
+    if target.artifact_tag not in expects:
+        raise LoopError(
+            f"{rel(critic_path)} has no <{target.artifact_tag}> input block, so it "
+            f"was not written to audit the {target.noun}. Point --critic at a "
+            f"critic prompt that accepts <{target.artifact_tag}>, or change --target."
+        )
+    unsupplied = sorted(expects - set(target.supplies))
+    if unsupplied:
+        raise LoopError(
+            f"{rel(critic_path)} expects "
+            + ", ".join(f"<{t}>" for t in unsupplied)
+            + f", which --target {target.name} never supplies. That critic belongs "
+            "to another target."
+        )
+    artifact = load_artifact(cfg, target)
 
     pending: PendingApply | None = None
 
@@ -1540,7 +1835,7 @@ def run(cfg: dict[str, Any]) -> int:
         state = LoopState.load(run_dir / "state.json")
         latest = sorted(run_dir.glob("iter-*/prompt-after.md"))
         if latest:
-            research_prompt = read_text(latest[-1])
+            artifact = read_text(latest[-1])
             log(f"resuming from {rel(latest[-1])}")
         start_iteration = state.iteration + 1
 
@@ -1549,7 +1844,7 @@ def run(cfg: dict[str, Any]) -> int:
             # Re-enter the aborted iteration rather than stepping past it, so
             # its half-finished work is either completed or properly redone.
             start_iteration = pending.iteration
-            research_prompt = pending.audited_prompt
+            artifact = pending.audited_prompt
             n_recs = len(re.findall(r"^#{1,4}\s*REC-", pending.recommendations, re.MULTILINE))
             log(
                 f"iteration {pending.iteration} aborted after its audit with "
@@ -1560,14 +1855,14 @@ def run(cfg: dict[str, Any]) -> int:
                 pending = None
             else:
                 log(f"  reusing that audit; applying against {rel(pending.source)}")
-                live = read_text(prompt_path)
+                live = load_artifact(cfg, target)
                 if live != pending.audited_prompt:
                     warn(
-                        f"{rel(prompt_path)} has changed since that audit ran "
+                        f"the {target.noun} has changed since that audit ran "
                         f"({word_count(live):,} words now vs "
                         f"{word_count(pending.audited_prompt):,} then). The "
                         "recommendations quote the audited text verbatim, so they are "
-                        "applied to that, not to the current file. Use --redo-audit to "
+                        "applied to that, not to the current files. Use --redo-audit to "
                         "audit afresh instead."
                     )
     else:
@@ -1577,9 +1872,9 @@ def run(cfg: dict[str, Any]) -> int:
         state = LoopState(
             run_dir=str(run_dir),
             started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            baseline_word_count=word_count(research_prompt),
+            baseline_word_count=word_count(artifact),
         )
-        (run_dir / "prompt-before.md").write_text(research_prompt, encoding="utf-8")
+        (run_dir / "prompt-before.md").write_text(artifact, encoding="utf-8")
         serialisable = {k: v for k, v in cfg.items() if k != "pricing"}
         (run_dir / "config.json").write_text(
             json.dumps(serialisable, indent=2) + "\n", encoding="utf-8"
@@ -1593,6 +1888,10 @@ def run(cfg: dict[str, Any]) -> int:
         )
 
     log(f"run directory: {rel(run_dir)}")
+    log(
+        f"auditing: the {target.noun} ({word_count(artifact):,} words) against "
+        f"{rel(critic_path)}"
+    )
     log(f"critic:   {cfg['critic_model']} (effort {cfg['critic_effort']})")
     log(f"improver: {cfg['applier_model']} (effort {cfg['applier_effort']})")
     log(
@@ -1601,7 +1900,12 @@ def run(cfg: dict[str, Any]) -> int:
         + (f", <= {cfg['max_minutes']:g} min" if cfg["max_minutes"] else "")
         + (f", <= ${cfg['max_cost_usd']:g}" if cfg["max_cost_usd"] else "")
     )
-    inputs = gather_inputs(cfg)
+    if target.name == "sops" and cfg["include_sops"]:
+        warn(
+            "--include-sops is ignored with --target sops: the SOPs are the "
+            "artifact under audit, not reference material beside it"
+        )
+    inputs = gather_inputs(cfg, target)
 
     if cfg["no_thinking"]:
         # On current Anthropic models an omitted `thinking` field means
@@ -1636,10 +1940,10 @@ def run(cfg: dict[str, Any]) -> int:
         spent_usd=state.spent_usd,
     )
     critic_system = build_critic_system(cfg, critic_text)
-    applier_system = [SystemBlock(APPLIER_SYSTEM, cacheable=True)]
+    applier_system = [SystemBlock(target.applier_system, cacheable=True)]
 
     prior_findings = ""
-    best_prompt = research_prompt
+    best_artifact = artifact
     started = time.monotonic()
 
     failed = False
@@ -1676,8 +1980,9 @@ def run(cfg: dict[str, Any]) -> int:
                         mode="AUDIT",
                         iteration=iteration,
                         cfg=cfg,
+                        target=target,
                         inputs=inputs,
-                        research_prompt=research_prompt,
+                        artifact=artifact,
                         prior_findings=prior_findings,
                         state=state,
                     ),
@@ -1696,7 +2001,7 @@ def run(cfg: dict[str, Any]) -> int:
                     json.dumps(asdict(audit_metrics), indent=2) + "\n", encoding="utf-8"
                 )
 
-            words = word_count(research_prompt)
+            words = word_count(artifact)
             if state.baseline_score is None:
                 state.baseline_score = audit_metrics.total_score
             delta = (
@@ -1715,7 +2020,7 @@ def run(cfg: dict[str, Any]) -> int:
             state.previous_score = audit_metrics.total_score
             if state.best_score is None or audit_metrics.total_score > state.best_score:
                 state.best_score, state.best_iteration = audit_metrics.total_score, iteration
-                best_prompt = research_prompt
+                best_artifact = artifact
 
             record: dict[str, Any] = {
                 "iteration": iteration,
@@ -1758,7 +2063,8 @@ def run(cfg: dict[str, Any]) -> int:
                 applier_system,
                 build_applier_user(
                     iteration=iteration,
-                    research_prompt=research_prompt,
+                    target=target,
+                    artifact=artifact,
                     recommendations=recommendations,
                     audit_verdict=extract_section(audit_text, "A", "B") or "",
                 ),
@@ -1772,10 +2078,10 @@ def run(cfg: dict[str, Any]) -> int:
             )
             (iter_dir / "apply.md").write_text(applied.text, encoding="utf-8")
 
-            updated = extract_tag(applied.text, "UPDATED_RESEARCH_PROMPT")
+            updated = extract_tag(applied.text, target.updated_tag)
             if not updated:
                 raise LoopError(
-                    "the improver returned no <UPDATED_RESEARCH_PROMPT> block; see "
+                    f"the improver returned no <{target.updated_tag}> block; see "
                     f"{rel(iter_dir / 'apply.md')}"
                 )
             updated = strip_code_fence(updated)
@@ -1783,15 +2089,20 @@ def run(cfg: dict[str, Any]) -> int:
             if new_words < words * 0.4:
                 raise LoopError(
                     f"the improver returned {new_words:,} words against {words:,} before — "
-                    "that is a truncation or a summary, not a patched prompt. Stopping "
-                    f"rather than writing it. See {rel(iter_dir / 'apply.md')}"
+                    f"that is a truncation or a summary, not a patched {target.noun}. "
+                    f"Stopping rather than writing it. See {rel(iter_dir / 'apply.md')}"
                 )
+            if target.name == "sops":
+                # Validate the split here, not at write-back: a bundle that
+                # cannot be split into the same nine files is a failed APPLY,
+                # and the next iteration must not audit it.
+                check_bundle_update(artifact, updated)
 
             change_log = extract_tag(applied.text, "CHANGE_LOG") or ""
             (iter_dir / "change-log.md").write_text(change_log, encoding="utf-8")
             (iter_dir / "prompt-after.md").write_text(updated, encoding="utf-8")
-            previous_prompt = research_prompt
-            research_prompt = updated
+            previous_artifact = artifact
+            artifact = updated
             state.applied_changes.extend(
                 r for r in audit_metrics.recommendation_ids if r not in state.applied_changes
             )
@@ -1827,8 +2138,9 @@ def run(cfg: dict[str, Any]) -> int:
                     mode="VERIFY",
                     iteration=iteration,
                     cfg=cfg,
+                    target=target,
                     inputs=inputs,
-                    research_prompt=research_prompt,
+                    artifact=artifact,
                     prior_findings=prior_findings,
                     state=state,
                 ),
@@ -1866,14 +2178,14 @@ def run(cfg: dict[str, Any]) -> int:
 
             if verify_metrics.total_score > (state.best_score or -1):
                 state.best_score, state.best_iteration = verify_metrics.total_score, iteration
-                best_prompt = research_prompt
+                best_artifact = artifact
 
             if gain < 0 and cfg["stop_on_regression"]:
                 if cfg["revert_on_regression"]:
-                    # best_prompt already points at the highest-scoring version seen,
-                    # which the AUDIT pass above set to previous_prompt if this
-                    # iteration's starting text was the best so far.
-                    research_prompt = previous_prompt
+                    # best_artifact already points at the highest-scoring version
+                    # seen, which the AUDIT pass above set to previous_artifact if
+                    # this iteration's starting text was the best so far.
+                    artifact = previous_artifact
                     log("    reverted this iteration's edits")
                     record["reverted"] = True
                 state.stop_reason = (
@@ -1885,7 +2197,7 @@ def run(cfg: dict[str, Any]) -> int:
                 break
 
             state.iterations.append(record)
-            stop = evaluate_stops(cfg, state, verify_metrics, word_count(research_prompt))
+            stop = evaluate_stops(cfg, state, verify_metrics, word_count(artifact))
             if stop:
                 state.stop_reason = stop
                 log(f"  stopping: {stop}")
@@ -1904,8 +2216,8 @@ def run(cfg: dict[str, Any]) -> int:
     state.spent_usd = budget.spent_usd
     elapsed = time.monotonic() - started
 
-    final_prompt = best_prompt if cfg["write_back"] == "best" else research_prompt
-    (run_dir / "prompt-final.md").write_text(final_prompt, encoding="utf-8")
+    final_artifact = best_artifact if cfg["write_back"] == "best" else artifact
+    (run_dir / "prompt-final.md").write_text(final_artifact, encoding="utf-8")
 
     wrote = "nothing"
     if (
@@ -1914,10 +2226,20 @@ def run(cfg: dict[str, Any]) -> int:
         and not cfg["audit_only"]
         and not failed
     ):
-        if final_prompt != read_text(prompt_path):
-            shutil.copyfile(prompt_path, run_dir / "prompt-original.md")
-            prompt_path.write_text(final_prompt, encoding="utf-8")
-            wrote = f"{rel(prompt_path)} ({cfg['write_back']} version)"
+        on_disk = load_artifact(cfg, target)
+        if final_artifact != on_disk:
+            (run_dir / "prompt-original.md").write_text(on_disk, encoding="utf-8")
+            try:
+                wrote = (
+                    f"{write_artifact(cfg, target, final_artifact)} "
+                    f"({cfg['write_back']} version)"
+                )
+            except LoopError as exc:
+                # Never lose the summary and state over a failed write-back: the
+                # winning version is already saved as prompt-final.md.
+                failed = True
+                wrote = f"nothing — write-back failed: {exc}"
+                warn(str(exc))
 
     state.save(run_dir / "state.json")
     write_summary(run_dir, cfg, state, elapsed, wrote)
@@ -1999,8 +2321,25 @@ def write_summary(
             lines += ["", f"{fmt_duration(wasted)} was spent on attempts that failed and were retried."]
         calls_table = "\n".join(lines) + "\n"
 
+    target = TARGETS[str(cfg["target"])]
+    if target.name == "sops":
+        artifact_line = (
+            f"- Under audit: the SOP set in `{cfg['sops_dir']}/` as one bundle, "
+            f"with `{cfg['prompt']}` as read-only context"
+        )
+        files_note = (
+            "\nFor `--target sops`, `prompt-before.md`, `prompt-after.md` and "
+            "`prompt-final.md` hold the whole SOP set as one delimited bundle; "
+            "write-back splits it back into the individual files.\n"
+        )
+    else:
+        artifact_line = f"- Under audit: `{cfg['prompt']}`"
+        files_note = ""
+
     summary = f"""# Critic-loop run {run_dir.name}
 
+{artifact_line}
+- Critic prompt: `{cfg['critic']}`
 - Critic model: `{cfg['critic_model']}` (effort {cfg['critic_effort']})
 - Improver model: `{cfg['applier_model']}` (effort {cfg['applier_effort']})
 - Target: {cfg['target_score']:g}/100, every dimension >= {cfg['min_dimension']:g}
@@ -2031,7 +2370,7 @@ Per iteration: `audit.md`, `audit-metrics.json`, `recommendations.md`, `apply.md
 `change-log.md`, `prompt-after.md`, `verify.md`, `verify-metrics.json`.
 Run level: `prompt-before.md`, `prompt-final.md`, `state.json`, `config.json`,
 `calls.jsonl` (one line per model attempt, including ones that failed).
-
+{files_note}
 Resume this run with `--resume {rel(run_dir)}`.
 """
     (run_dir / "summary.md").write_text(summary, encoding="utf-8")

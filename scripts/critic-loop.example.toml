@@ -5,6 +5,20 @@
 # Every key here is also a CLI flag (dashes become underscores). CLI flags win
 # over this file, and this file wins over the built-in defaults.
 
+# --- what is under audit ---------------------------------------------------
+# "prompt" audits the research prompt. "sops" audits the nine sops/research-*.md
+# files as one bundle, with the research prompt supplied as read-only context so
+# each SOP is judged against the call site that invokes it.
+target = "prompt"
+
+# Selecting "sops" also switches these three, unless you set them yourself:
+#   critic      = "prompts/critic-sops-prompt.md"
+#   runs_dir    = "runs/sop-critic-loop"
+#   bloat_ratio = 1.25   # tighter than the prompt's 1.5x — the SOPs are
+#                        # valuable because they are short
+# It also turns include_sops off, since the SOPs are the artifact rather than
+# reference material beside it.
+
 # --- models ----------------------------------------------------------------
 # provider:model — anthropic, openai, or gemini. Bare names default to anthropic.
 critic_model = "anthropic:claude-opus-5"
@@ -47,14 +61,20 @@ max_cost_usd = 40.0        # 0 = unlimited; needs a price below for the model us
 
 # --- inputs ----------------------------------------------------------------
 prompt = "prompts/pivot-idea-research-prompt.md"
-critic = "prompts/critic-research-prompt.md"
 scorecard = "templates/scrappy-idea-scorecard.md"
 brief = "templates/scrappy-idea-brief.md"
 company_info = "company-info.md"
-# Attach sops/research-*.md. Leave this on whenever the SOPs will actually be
-# present at run time — without them the critic scores the prompt's SOP routing
-# as a set of dangling references and marks discovery methodology as absent.
-include_sops = true
+
+# critic, runs_dir, bloat_ratio and include_sops are deliberately left unset:
+# each target supplies its own, and naming one here would keep the research
+# critic paired with a --target sops run. Set them only to override a target.
+#   critic = "prompts/critic-research-prompt.md"
+#
+# include_sops attaches sops/research-*.md to a --target prompt audit. It is on
+# by default; leave it on whenever the SOPs will actually be present at run time,
+# since without them the critic scores the prompt's SOP routing as a set of
+# dangling references and marks discovery methodology as absent.
+#   include_sops = true
 # The single highest-value optional input: the output of a real run.
 # sample_output = "runs/2026-07-30-run.md"
 
@@ -72,7 +92,7 @@ env_interactive = "NO — the run completes without human answers"
 env_review = "Human reads the run summary, funnel, and finalist cards"
 
 # --- output ----------------------------------------------------------------
-runs_dir = "runs/critic-loop"
+# runs_dir = "runs/critic-loop"   # unset: each target supplies its own
 write_back = "best"        # best | final | none
 verbose = false
 
