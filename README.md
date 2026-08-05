@@ -138,7 +138,9 @@ instruction. That record is how you audit a run you did not watch.
 prompts/
   pivot-idea-research-prompt.md    the governing prompt — this is the engine
   brief-expansion-prompt.md        expands one finalist summary into a full brief
-  idea-research-prompt.md          researches one committed brief to a go/no-go
+  idea-research-prompt.md          orchestrator: sequences the two prompts below
+  idea-research-criterion-prompt.md  researches one of the six criteria, independently
+  idea-research-synthesis-prompt.md  merges six criterion runs into one go/no-go report
   final-summary-prompt.md          distills one go/no-go report into a plain-English verdict
   run-pipeline-prompt.md           runs all of the above end to end, unattended
   critic-research-prompt.md        audits and improves the prompt itself
@@ -617,26 +619,71 @@ later pass on whatever survives. They are real research areas, but they do
 not decide the go/no-go, and putting them first buys coverage at the cost of
 depth on the six things that do.
 
+### How this pass is structured
+
+`idea-research-prompt.md` doesn't research anything itself — it's a two-step
+orchestrator over two other prompts:
+
+1. **`idea-research-criterion-prompt.md`, run six times** — once per
+   criterion, each one seeing only its own Run configuration and nothing the
+   other five criteria found. Each run does two passes (broad, scoped) and
+   returns a front-matter fragment plus its one section of the final report.
+2. **`idea-research-synthesis-prompt.md`, run once** — takes all six
+   fragments, reconciles them (does the market-size bottom-up figure agree
+   with the ICP's reachable-account count? do all six actually describe the
+   same segment?), runs the third pass — counter-factual, against the
+   *combined* case — and assembles the fifteen-section report.
+
+This trades a single long pass for seven shorter ones because the two things
+a unified pass does well and badly are in tension: one context keeps six
+sections consistent with each other by construction, which is also exactly
+how a segment mismatch or an unreconciled number slides through unnoticed.
+Splitting the research out gives each criterion full budget and no anchoring
+from the other five; making synthesis a separate, explicit step forces the
+reconciliation to happen on purpose rather than implicitly. See
+`idea-research-synthesis-prompt.md`'s Step 1 for exactly what it checks.
+
+The output is unchanged: the same YAML front-matter and fifteen sections this
+pass has always produced, so `check_report.py` and `judge_report.py` need no
+awareness of how the report was assembled.
+
 ### Running it
 
 Fill in the Run configuration block first — the decision the report informs, the
 geography, and the data window. A report without a decision attached is a
 reading assignment.
 
+In an agentic tool that can fan out sub-tasks (Claude Code, via its Task/Agent
+tool), dispatch the six criterion runs concurrently, then the synthesis run:
+
 ```bash
 claude "Read prompts/idea-research-prompt.md and use it as the governing \
-instructions. Research the idea in briefs/<idea>.md. Complete all three \
-passes. Write the report to runs/\$(date +%Y-%m-%d)-<idea>-research.md"
+instructions. Research the idea in briefs/<idea>.md. For Step 1, dispatch \
+the six criteria in prompts/idea-research-criterion-prompt.md as parallel \
+sub-tasks. For Step 2, run prompts/idea-research-synthesis-prompt.md once \
+against all six results. Write the final report to \
+runs/\$(date +%Y-%m-%d)-<idea>-research.md"
 ```
+
+In a tool with no sub-task fan-out (a single chat), run the six criterion
+prompts one after another in the same chat — pasting `criterion: icp`, then
+`criterion: market_size`, and so on — without letting the model see a
+previous criterion's answer while working the next one (a fresh chat per
+criterion is the safest way to enforce that). Collect the six outputs, then
+paste `idea-research-synthesis-prompt.md` with all six as input in one final
+message.
 
 Unlike the screen and the brief expansion, this pass does **not** take
 `company-info.md`. All six criteria are settled from public sources; nothing
 here is graded against what you know about yourself. That is deliberate — the
 question is whether the opportunity is real, not whether you are suited to it.
 
-The three passes — broad, scoped, counter-factual — are not optional. The third
-searches only for evidence that contradicts the first two, because a model that
-has just built a case is anchored against disconfirming it. If it finds nothing,
+The three passes — broad, scoped, counter-factual — are still not optional,
+they're just no longer all run by the same call: each criterion run does
+broad and scoped, and synthesis runs counter-factual against the combined
+case. The counter-factual pass searches only for evidence that contradicts
+what the six runs together established, because a model that has just
+assembled a case is anchored against disconfirming it. If it finds nothing,
 that is a warning sign, not a result.
 
 ### Checking the report
@@ -714,11 +761,13 @@ way — it is a prompt, not a script wired to one tool.
 
 Each finalist's chain runs independently: one brief downgrading to Weak, one
 go/no-go coming back No, or one gate failing does not stop, skip, or rewrite
-another finalist's chain. Every outcome — good or bad — gets its full six-file
-record and its final summary; the pipeline reports what happened; it does not
-prune it. Expect a multi-hour run — Phase 1 alone budgets `N × 60` minutes, and
-each carried-forward finalist repeats a comparable amount for its own brief
-and research passes.
+another finalist's chain. Every outcome — good or bad — gets its full
+eleven-file record (summary, brief, expansion log, six criterion fragments,
+go-no-go report, review, final summary) and its final summary; the pipeline
+reports what happened; it does not prune it. Expect a multi-hour run — Phase 1
+alone budgets `N × 60` minutes, and each carried-forward finalist repeats a
+comparable amount for its own brief, plus seven research calls (six criteria,
+run concurrently, then synthesis) for its go/no-go.
 
 `runs/<date>-<company>/run-log.md` is the one-page audit trail: the funnel
 from raw territories down to final summaries, gate results per finalist, and

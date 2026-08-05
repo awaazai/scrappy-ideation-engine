@@ -4,10 +4,11 @@ Governing instructions for running the full pipeline end to end, unattended:
 ideation → finalist selection → full brief → go/no-go research → mechanical
 gates → plain-English final summary, for each finalist carried forward.
 
-This prompt does not do research itself. It sequences the four prompts that
-do — `pivot-idea-research-prompt.md`, `brief-expansion-prompt.md`,
-`idea-research-prompt.md`, `final-summary-prompt.md` — derives each one's
-required inputs from what the previous phase produced, and runs the two
+This prompt does not do research itself. It sequences the prompts that do —
+`pivot-idea-research-prompt.md`, `brief-expansion-prompt.md`,
+`idea-research-criterion-prompt.md` (six independent runs per finalist),
+`idea-research-synthesis-prompt.md`, `final-summary-prompt.md` — derives each
+one's required inputs from what the previous phase produced, and runs the two
 mechanical gate scripts between phases 4 and 6. It introduces no research
 judgment of its own: every finding, rating, and verdict in the run traces to
 the governing prompt that produced it.
@@ -29,7 +30,7 @@ produced, and what each phase's own checkpoints resolved to.
 | Input | Status | Used for |
 |---|---|---|
 | `company-info.md`, filled in (not the template's placeholders) | Required | Phase 1 |
-| `prompts/pivot-idea-research-prompt.md`, `brief-expansion-prompt.md`, `idea-research-prompt.md`, `final-summary-prompt.md` | Required | the four phases this prompt sequences |
+| `prompts/pivot-idea-research-prompt.md`, `brief-expansion-prompt.md`, `idea-research-criterion-prompt.md`, `idea-research-synthesis-prompt.md`, `final-summary-prompt.md` | Required | the phases this prompt sequences |
 | `templates/scrappy-idea-scorecard.md`, `scrappy-idea-brief.md`, the nine `sops/research-*.md` files | Required | already referenced by the prompts above |
 | `scripts/check_report.py`, `scripts/judge_report.py` | Required | Phase 5 gates |
 | A second-provider API key (`OPENAI_API_KEY` or `GEMINI_API_KEY` in `.env`), distinct from the model family executing this pipeline | Required | gate 2 refuses to grade a report written by its own model family |
@@ -78,7 +79,11 @@ Phase 2  Select finalists 01..0K            → carried-forward set, logged
       ╌╌╌ — concurrently if the environment supports it, else in order ╌╌╌
 Phase 3  brief-expansion-prompt.md,        → 0K-<slug>-brief.md
          one finalist per call, RESEARCH=topup  0K-<slug>-expansion-log.md
-Phase 4  idea-research-prompt.md            → 0K-<slug>-go-no-go.md
+Phase 4a idea-research-criterion-prompt.md, → 0K-<slug>-criteria/{icp,market_size,
+         six runs per finalist, independent    pain,competition,distribution,
+         (concurrent where supported)          feasibility}.md
+Phase 4b idea-research-synthesis-prompt.md,  → 0K-<slug>-go-no-go.md
+         one run per finalist, merges Phase 4a's six
 Phase 5  check_report.py, then              → 0K-<slug>-go-no-go.review.md
          judge_report.py --judge-model …
 Phase 6  final-summary-prompt.md            → 0K-<slug>-final-summary.md
@@ -95,8 +100,13 @@ reports, never repairs.
 
 **Cost and time.** This is a genuinely long, expensive run, not a quick
 script. Phase 1 alone budgets `N × 60` minutes of active research. Each of the
-`K` branches then repeats a comparable amount for top-up research and go/no-go
-research. Expect a multi-hour run.
+`K` branches then repeats a comparable amount for top-up research, plus Phase
+4's seven model calls (six criterion runs plus one synthesis) per finalist —
+run the six concurrently wherever the environment supports it, since they are
+independent by construction and concurrency is the only lever that keeps
+Phase 4's wall-clock time close to a single-pass run's despite the extra
+calls. Total token spend across the run rises accordingly; expect a
+multi-hour run regardless.
 
 ---
 
@@ -164,8 +174,7 @@ finalist's bad news stop another's chain.
 
 ## Phase 4 — Go/no-go research (per brief, independent)
 
-For each brief produced in Phase 3, run `prompts/idea-research-prompt.md`
-with:
+For each brief produced in Phase 3, resolve this shared Run configuration:
 
 - **Idea:** the brief's header-table idea name
 - **Decision this informs:** this prompt's Run configuration value
@@ -173,10 +182,22 @@ with:
   brief's §5 geography line if narrower
 - **Data window:** 24 months back from today, to today
 
-This prompt takes no company file and no checkpoints of its own — it runs to
-completion unattended by design.
+Neither sub-phase below takes a company file or has checkpoints of its own —
+both run to completion unattended by design.
 
-Save output as `0K-<slug>-go-no-go.md`.
+**Phase 4a — six criterion runs.** Run
+`prompts/idea-research-criterion-prompt.md` six times against this Run
+configuration, once per value of `criterion`: `icp`, `market_size`, `pain`,
+`competition`, `distribution`, `feasibility`. Run them concurrently where the
+environment supports it, sequentially otherwise — either way, each of the six
+sees only its own criterion, never another's output. Save each as
+`0K-<slug>-criteria/<criterion>.md`.
+
+**Phase 4b — synthesis.** Once all six exist, run
+`prompts/idea-research-synthesis-prompt.md` once against them plus the same
+Run configuration. Save its output, unchanged, as `0K-<slug>-go-no-go.md` —
+this is the file Phase 5 and Phase 6 consume; they need no awareness that it
+was assembled from six sub-runs rather than written in one pass.
 
 ## Phase 5 — Gates (per go/no-go report, independent)
 
@@ -227,19 +248,24 @@ Write `run-log.md`, roughly one page:
   evidence — that comparison was explicitly not built into this pipeline.
 - Filenames for one finalist share its index and slug across every phase —
   `01-<slug>.md`, `01-<slug>-brief.md`, `01-<slug>-expansion-log.md`,
-  `01-<slug>-go-no-go.md`, `01-<slug>-go-no-go.review.md`,
+  `01-<slug>-criteria/{icp,market_size,pain,competition,distribution,
+  feasibility}.md`, `01-<slug>-go-no-go.md`, `01-<slug>-go-no-go.review.md`,
   `01-<slug>-final-summary.md` — so the full record for one idea sorts
   together.
 - Nothing produced by Phases 1–6 is edited or summarized by this prompt on
   its way into the run directory; it is saved as the governing prompt
-  returned it.
+  returned it. The six Phase 4a fragments are kept, not discarded once
+  Phase 4b merges them — they are the audit trail for why the synthesis
+  reconciled what it reconciled.
 
 ## Final integrity check
 
 Before declaring the run complete: confirm every carried-forward finalist has
-all six of its files present; confirm gate 1 and gate 2 both ran against every
-go/no-go report and their results are reflected in that finalist's review file
-and final summary; confirm no phase was skipped without a note in `run-log.md`
-explaining why; confirm the run-log's funnel numbers match the actual files in
-the directory; and confirm no finalist's chain was blocked by another
-finalist's downgrade, gate failure, or No verdict.
+all eleven of its files present (summary, brief, expansion log, six criterion
+fragments, go-no-go, review, final summary); confirm gate 1 and gate 2 both
+ran against every go/no-go report and their results are reflected in that
+finalist's review file and final summary; confirm no phase was skipped
+without a note in `run-log.md` explaining why; confirm the run-log's funnel
+numbers match the actual files in the directory; and confirm no finalist's
+chain was blocked by another finalist's downgrade, gate failure, or No
+verdict.
