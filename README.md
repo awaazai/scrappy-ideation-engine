@@ -593,7 +593,7 @@ The brief is the commitment document. Once you have committed,
 [idea-research-prompt.md](prompts/idea-research-prompt.md) researches that one
 idea and returns a go/no-go.
 
-**It is a test, not a survey.** The verdict rests on four criteria, and each one
+**It is a test, not a survey.** The verdict rests on six criteria, and each one
 carries a statement that specific evidence could disprove plus a status of
 `Survived` / `Died` / `Contested` / `Untested`. A finding that cannot come back
 false does not belong in the report.
@@ -603,18 +603,19 @@ false does not belong in the report.
 | **ICP** | **The 20-company test.** Cannot name twenty real companies matching the ICP? It is a category, not a customer. Stop and fix it before researching anything else |
 | **Market size** | Top-down and bottom-up both required. Diverge by more than ~10× and one of them is measuring something else |
 | **Pain** | The workaround test. If they live with it, pain is green however loud the online complaining. Unprompted beats asked-about |
-| **Distribution** | The named-channel test. "Outbound" is a category, not a channel — needs a name, a sourced CAC and cycle time, and a bottom-up path to the stated revenue goal |
+| **Competition and differentiation** | Weakness evidence must come from users, not from reading a competitor's marketing site. Three to five named as the ones to track, not everyone in the category |
+| **Distribution and GTM** | The named-channel test. "Outbound" is a category, not a channel — needs a name, a sourced CAC and cycle time, and a bottom-up path to the team's $50K MRR bar |
+| **Feasibility** | Is there a core technical dependency, and is it actually available within the platform's stated limits? |
 
 One rule that will annoy you, which is why it is a rule: **pain and distribution
 can never be marked `Survived` from desk research alone.** Only a primary
 signal — a conversation, a real test, an observed CAC — moves either one
 there; desk research can reach Contested or Died and no further.
 
-Deliberately out of scope: competitive landscape, platform and technical
-feasibility, prior attempts, regulatory exposure. Those get a later pass on
-whatever survives. They are real research areas, but they do not decide the
-go/no-go, and putting them first buys coverage at the cost of depth on the four
-things that do.
+Deliberately out of scope: prior attempts, regulatory exposure. Those get a
+later pass on whatever survives. They are real research areas, but they do
+not decide the go/no-go, and putting them first buys coverage at the cost of
+depth on the six things that do.
 
 ### Running it
 
@@ -629,7 +630,7 @@ passes. Write the report to runs/\$(date +%Y-%m-%d)-<idea>-research.md"
 ```
 
 Unlike the screen and the brief expansion, this pass does **not** take
-`company-info.md`. All four criteria are settled from public sources; nothing
+`company-info.md`. All six criteria are settled from public sources; nothing
 here is graded against what you know about yourself. That is deliberate — the
 question is whether the opportunity is real, not whether you are suited to it.
 
