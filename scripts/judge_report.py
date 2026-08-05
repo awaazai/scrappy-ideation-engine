@@ -70,6 +70,13 @@ J-08  Every survey figure carries its sample size.
 J-09  Entities are named — real companies and titles — not categories such as
       "enterprise buyers".
 J-10  Nothing in the findings sits outside the stated ICP without being marked.
+J-11  Where this section argues a path to $50K MRR, it is arithmetic — ACV,
+      customer count, and timeline all present — not assertion. CAC and
+      sales-cycle figures are sourced, not estimated from feel. If the section
+      is not Distribution and GTM, PASS.
+J-12  Where this section names competitor weaknesses, they come from user
+      reviews or user forums, not from reading competitor marketing. If the
+      section is not Competition and differentiation, PASS.
 """
 
 REPORT_CRITERIA = """\
@@ -146,7 +153,7 @@ def judge_section(sec: Section, spec: str, **kw) -> list[str]:
     user = (f"Criteria:\n{SECTION_CRITERIA}\n"
             f"Text to review — section {sec.number}, {sec.title}:\n\n"
             f"{sec.body.strip()}\n\n"
-            f"Emit one verdict line per criterion J-01 through J-10.")
+            f"Emit one verdict line per criterion J-01 through J-12.")
     out = ask(spec, user, label=f"judge-s{sec.number}", **kw)
     return parse_verdicts(out, f"§{sec.number}")
 
