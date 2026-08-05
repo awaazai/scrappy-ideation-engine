@@ -14,12 +14,13 @@ the SOP files to be present.
 - **Decision this informs:** [INSERT — e.g. "whether to spend four weeks on paid pilots"]
 - **Geography:** [INSERT]
 - **Data window:** [INSERT — e.g. "2023-01-01 to today"]
+- **Revenue goal and timeline:** [INSERT — e.g. "$50K MRR within 6 months"]
 
 Complete the run without asking for clarification. Where information is
 unavailable, record `Unknown`, classify it in the confidence diagnosis, and
 continue.
 
-**This pass takes no company file.** All three criteria are settled from public
+**This pass takes no company file.** All four criteria are settled from public
 sources. Do not reach for internal evidence, and do not grade the opportunity
 against how well suited any particular team is to it — that is a separate
 question and this report does not answer it.
@@ -28,9 +29,9 @@ question and this report does not answer it.
 
 ## What this report is
 
-A test, not a survey. The go/no-go rests on three criteria — **ICP, market size,
-and pain** — and each one carries a statement that specific evidence could
-disprove, plus a status recording whether it did.
+A test, not a survey. The go/no-go rests on four criteria — **ICP, market size,
+pain, and distribution** — and each one carries a statement that specific
+evidence could disprove, plus a status recording whether it did.
 
 A finding that cannot come back false does not belong in the report.
 
@@ -38,7 +39,7 @@ A finding that cannot come back false does not belong in the report.
 feasibility, prior attempts, regulatory exposure. These are real research areas
 and they get a later pass on whatever survives. They do not decide the
 go/no-go, and researching them first buys coverage at the cost of depth on the
-three things that do.
+four things that do.
 
 ---
 
@@ -94,7 +95,7 @@ been researched too narrowly.
 
 ## Output
 
-Emit YAML front-matter, then the eleven sections in order.
+Emit YAML front-matter, then the twelve sections in order.
 
 ### Front-matter
 
@@ -105,13 +106,15 @@ thesis: string
 decision_informs: string
 geography: string
 data_window: { from: YYYY-MM-DD, to: YYYY-MM-DD }
+revenue_goal: string
 researcher: string
 generator_model: string
 judge_model: string
 criteria:
-  icp:         { must_be_true: string, status: Survived|Died|Contested|Untested, named_companies: int }
-  market_size: { must_be_true: string, status: …, top_down: number, bottom_up: number, divergence: number }
-  pain:        { must_be_true: string, status: …, unprompted_sources: int }
+  icp:          { must_be_true: string, status: Survived|Died|Contested|Untested, named_companies: int }
+  market_size:  { must_be_true: string, status: …, top_down: number, bottom_up: number, divergence: number }
+  pain:         { must_be_true: string, status: …, unprompted_sources: int }
+  distribution: { must_be_true: string, status: …, channel: string, months_to_revenue_goal: number }
 grades: { a: int, b: int, c: int }
 passes: [broad, scoped, counter_factual]
 primary_contacts: int
@@ -123,6 +126,9 @@ reverses_if: string
 ```
 
 `divergence` is `max(top_down, bottom_up) / min(top_down, bottom_up)`.
+`months_to_revenue_goal` is the bottom-up months-to-target computed in §6; hold
+it to the same standard as any other derived figure — show the arithmetic
+behind it.
 `grades` counts must equal the graded rows in the body.
 If `primary_contacts` is 0, `primary_contact_waiver` must say why.
 
@@ -219,7 +225,37 @@ research can move pain to Contested or Died. Only a human conversation can move
 it to Survived. This is a property of the question, not a limitation of the
 researcher.
 
-### 6. Where to look
+### 6. Distribution
+
+| Field | Finding | Source · grade |
+|---|---|---|
+| Channel — named, not a category | | |
+| Evidence this channel worked for a comparable product or ICP | | |
+| Cost per lead / CAC, sourced | | |
+| Sales or signup cycle time | | |
+| Accounts reachable through this channel | | |
+| Bottom-up: accounts × realistic ACV × close rate × cycle time → months to revenue goal | | |
+| Who owns this channel today — existing relationship, or does it need building | | |
+
+**Must be true:** ______ · **Status:** Survived / Died / Contested / Untested
+
+**Naming the channel is the real test.** "Outbound" or "content marketing" is
+not a channel; "cold email to VP Ops at companies matching the ICP, via
+[named list source]" is. If the honest answer is a category, this criterion is
+Untested, not a technicality pass.
+
+State the revenue goal and timeline from Run configuration explicitly, then
+show the bottom-up math against it: at this channel's cost and cycle time, does
+the reachable account count actually get there in the time given? If not, say
+by how much it misses and what would close the gap — more spend, a better close
+rate, or an additional channel.
+
+**Distribution may never be marked Survived from secondary evidence alone.**
+Case studies and analogs can move it to Contested or Died. Only a primary
+signal — an actual test send that got responses, a channel-partner
+conversation, an observed CAC of your own — can move it to Survived.
+
+### 7. Where to look
 
 A coverage check, not a checklist to exhaust.
 
@@ -228,14 +264,15 @@ A coverage check, not a checklist to exhaust.
 | ICP | LinkedIn, industry association member lists, trade publications, conference attendee lists |
 | Market size | Industry reports, government data, trade publications; search volume by buying-journey stage |
 | Pain | Reddit, Blind, G2/Capterra one-star and "wish it had" reviews, LinkedIn posts, video walkthroughs |
+| Distribution | Comparable products' pricing/GTM pages, case studies documenting CAC or channel performance, communities where this ICP already buys similar tools, cold-outreach or paid-acquisition benchmark data |
 
-### 7. Structural findings
+### 8. Structural findings
 
 Where research changed the shape of the question rather than answering it. Often
 the most valuable box on the page. Leave it empty only if nothing surprised you,
 and be suspicious when that happens.
 
-### 8. Confidence diagnosis
+### 9. Confidence diagnosis
 
 Every Untested and C-grade item gets classified. The class determines the
 action.
@@ -250,11 +287,11 @@ action.
 Only the first two justify another pass. The third is where extra passes
 manufacture false confidence.
 
-### 9. Out of scope
+### 10. Out of scope
 
 Written down so scope drift is visible rather than gradual. Never leave blank.
 
-### 10. Verdict
+### 11. Verdict
 
 > **Verdict:** ___ because ___
 >
@@ -263,7 +300,7 @@ Written down so scope drift is visible rather than gradual. Never leave blank.
 The verdict may not rest on C-grade evidence. "What would reverse this" must
 name something specific and obtainable.
 
-### 11. Primary research handoff
+### 12. Primary research handoff
 
 | Question to ask a customer | Which criterion it tests |
 |---|---|
@@ -277,7 +314,7 @@ Every report ends by generating the questions it could not answer.
 These are the conditions the report is checked against. Satisfy them while
 writing rather than repairing afterwards.
 
-**Falsifiability.** Each of the three criteria carries a must-be-true statement
+**Falsifiability.** Each of the four criteria carries a must-be-true statement
 that specific evidence could disprove. No truisms — "companies want efficiency"
 is not falsifiable. Record Untested honestly.
 
@@ -312,8 +349,8 @@ validated one.
 the report. Confidence never rises without new evidence.
 
 **Primary contact.** Record the number of human conversations, or state
-explicitly why none happened. Pain is not Survived on secondary evidence alone.
-Fill in §12.
+explicitly why none happened. Pain and distribution are not Survived on
+secondary evidence alone. Fill in §12.
 
 **Decision sufficiency.** A reader new to the idea must be able to make the
 stated decision from this document alone.
