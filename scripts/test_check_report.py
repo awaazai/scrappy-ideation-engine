@@ -27,22 +27,25 @@ thesis: Multilingual cancellation-fill for independent specialty groups
 decision_informs: whether to run four weeks of paid pilots
 geography: US
 data_window: { from: 2023-01-01, to: 2026-08-04 }
+revenue_goal: "$50,000 MRR within 6 months"
 researcher: test-harness
 generator_model: model-a
 judge_model: model-b
 criteria:
-  icp:         { must_be_true: "20+ independent groups run centralised scheduling",
+  icp:          { must_be_true: "20+ independent groups run centralised scheduling",
                  status: Survived, named_companies: 24 }
-  market_size: { must_be_true: "Groups already pay for scheduling labour",
+  market_size:  { must_be_true: "Groups already pay for scheduling labour",
                  status: Contested, top_down: 600000000, bottom_up: 120000000, divergence: 5.0 }
-  pain:        { must_be_true: "Late cancellations go unfilled at material volume",
+  pain:         { must_be_true: "Late cancellations go unfilled at material volume",
                  status: Contested, unprompted_sources: 6 }
+  distribution: { must_be_true: "A named channel reaches independent groups within the revenue-goal timeline",
+                 status: Contested, channel: "Outbound to MGMA-listed practice administrators", months_to_revenue_goal: 9 }
 sources:
   cms:          { url: https://data.cms.gov/provider-data, publisher: CMS, date: 2026-06-01 }
   mgma:         { url: https://www.mgma.com/data-and-insights, publisher: MGMA, date: 2025-11-01 }
   bls:          { url: https://www.bls.gov/oes/current/oes436013.htm, publisher: BLS, date: 2025-05-01 }
   derived:      { internal: true, ref: "6,000 groups x $20,000, see row", publisher: This report, date: 2026-08-04 }
-grades: { a: 2, b: 2, c: 1 }
+grades: { a: 2, b: 3, c: 2 }
 passes: [broad, scoped, counter_factual]
 primary_contacts: 0
 primary_contact_waiver: No conversations yet; questions handed off in section 12
@@ -84,29 +87,38 @@ Refill late cancellations by calling the waitlist in the patient's language.
 
 **Must be true:** Late cancellations go unfilled at material volume · **Status:** Contested
 
-## 6. Where to look
+## 6. Distribution
+
+| Field | Finding | Source · grade |
+|---|---|---|
+| Channel | Outbound to MGMA-listed practice administrators | mgma · B |
+| Cost per lead / CAC | Comparable scheduling SaaS reports ~$180 CAC | derived · C |
+
+**Must be true:** A named channel reaches independent groups within the revenue-goal timeline · **Status:** Contested
+
+## 7. Where to look
 
 Reddit, G2 one-star reviews, CMS, AMGA.
 
-## 7. Structural findings
+## 8. Structural findings
 
 Language need concentrates in two states, not nationally.
 
-## 8. Confidence diagnosis
+## 9. Confidence diagnosis
 
 | Item | Why weak | Class | Action |
 |---|---|---|---|
 | Group count | CMS not deduplicated | coverage gap | Re-run against the AMGA directory |
 
-## 9. Out of scope
+## 10. Out of scope
 
 Hospital systems and the EU.
 
-## 10. Verdict
+## 11. Verdict
 
 Proceed to paid pilots.
 
-## 11. Primary research handoff
+## 12. Primary research handoff
 
 | Question to ask a customer | Which criterion it tests |
 |---|---|
@@ -134,6 +146,9 @@ CASES = [
     ("pain marked Survived with no conversations",
      mutate('status: Contested, unprompted_sources: 6',
             'status: Survived, unprompted_sources: 6'), "PC-02"),
+    ("distribution marked Survived with no conversations",
+     mutate('status: Contested, channel: "Outbound to MGMA-listed practice administrators"',
+            'status: Survived, channel: "Outbound to MGMA-listed practice administrators"'), "DC-01"),
     ("front-matter grade counts disagree with the body",
      mutate("grades: { a: 2,", "grades: { a: 5,"), "BD-04"),
     ("stated divergence does not match the figures",
@@ -159,8 +174,8 @@ CASES = [
      mutate('derived:      { internal: true, ref: "6,000 groups x $20,000, see row"',
             'derived:      { internal: true, ref: ""'), "SR-02"),
     ("a declared source is never cited",
-     mutate("grades: { a: 2, b: 2, c: 1 }",
-            "  orphan:       { url: https://example.com/x, publisher: X, date: 2026-01-01 }\ngrades: { a: 2, b: 2, c: 1 }"), "SR-04"),
+     mutate("grades: { a: 2, b: 3, c: 2 }",
+            "  orphan:       { url: https://example.com/x, publisher: X, date: 2026-01-01 }\ngrades: { a: 2, b: 3, c: 2 }"), "SR-04"),
     ("a findings row carries no grade",
      mutate("| Buyer | Director of patient access | cms · A |",
             "| Buyer | Director of patient access | cms |"), "TR-01"),

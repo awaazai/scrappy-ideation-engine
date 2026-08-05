@@ -37,13 +37,14 @@ GRADES = {"A", "B", "C"}
 PASSES = {"broad", "scoped", "counter_factual"}
 CLASSES = {"coverage gap", "contradiction", "genuine absence"}
 
-# Section number -> front-matter key, for the three criterion sections.
-CRITERION_SECTIONS = {3: "icp", 4: "market_size", 5: "pain"}
+# Section number -> front-matter key, for the four criterion sections.
+CRITERION_SECTIONS = {3: "icp", 4: "market_size", 5: "pain", 6: "distribution"}
 
 SECTION_TITLES = {
     1: "Header", 2: "The bet", 3: "ICP", 4: "Market size", 5: "Pain",
-    6: "Where to look", 7: "Structural findings", 8: "Confidence diagnosis",
-    9: "Out of scope", 10: "Verdict", 11: "Primary research handoff",
+    6: "Distribution", 7: "Where to look", 8: "Structural findings",
+    9: "Confidence diagnosis", 10: "Out of scope", 11: "Verdict",
+    12: "Primary research handoff",
 }
 
 DEFERRED = [
@@ -175,8 +176,8 @@ class Checker:
 
     def check_required_fields(self) -> None:
         for key in ("idea", "thesis", "decision_informs", "geography",
-                    "researcher", "generator_model", "judge_model",
-                    "verdict", "reverses_if"):
+                    "revenue_goal", "researcher", "generator_model",
+                    "judge_model", "verdict", "reverses_if"):
             if not str(self.get(key) or "").strip():
                 self.fail("FM-01", f"front-matter `{key}` is missing or empty")
 
@@ -264,6 +265,14 @@ class Checker:
         if self.get("criteria.pain.status") == "Survived" and not (self.get("primary_contacts") or 0):
             self.fail("PC-02", "pain.status is Survived with 0 primary contacts. "
                                "Desk research can move pain to Contested or Died, never to Survived")
+
+    def check_distribution_needs_primary(self) -> None:
+        if "distribution" in self.skip:
+            return
+        if self.get("criteria.distribution.status") == "Survived" and not (self.get("primary_contacts") or 0):
+            self.fail("DC-01", "distribution.status is Survived with 0 primary contacts. "
+                               "Case studies and analogs can move distribution to Contested or "
+                               "Died, never to Survived")
 
     # -- body ---------------------------------------------------------
 
