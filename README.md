@@ -16,6 +16,10 @@ and a brief you commit to gets researched to a go/no-go with a machine-checked
 evidence trail. See [Expanding a finalist into a brief](#expanding-a-finalist-into-a-brief)
 and [Researching a chosen idea](#researching-a-chosen-idea).
 
+All of it can also run as one unattended pipeline, from `company-info.md` to a
+plain-English verdict per finalist. See [Running the full
+pipeline](#running-the-full-pipeline).
+
 ---
 
 ## Why this exists
@@ -135,6 +139,8 @@ prompts/
   pivot-idea-research-prompt.md    the governing prompt — this is the engine
   brief-expansion-prompt.md        expands one finalist summary into a full brief
   idea-research-prompt.md          researches one committed brief to a go/no-go
+  final-summary-prompt.md          distills one go/no-go report into a plain-English verdict
+  run-pipeline-prompt.md           runs all of the above end to end, unattended
   critic-research-prompt.md        audits and improves the prompt itself
   critic-sops-prompt.md            audits and improves the SOPs below
 sops/
@@ -678,6 +684,42 @@ Run `./scripts/test_check_report.py` to verify the checker itself (18 checks).
 
 The full format and every acceptance criterion are in
 [the spec](docs/superpowers/specs/2026-08-04-idea-research-spec.md).
+
+---
+
+## Running the full pipeline
+
+[run-pipeline-prompt.md](prompts/run-pipeline-prompt.md) chains everything
+above into one unattended run: ideation → top 2–3 finalists → full brief →
+go/no-go research → both gates → a plain-English final summary, per finalist,
+independently. It does no research of its own — it sequences the four prompts
+that do, and derives each one's inputs from what the previous phase produced.
+
+It needs a second provider's API key (`OPENAI_API_KEY` or `GEMINI_API_KEY`) in
+`.env`, distinct from whichever model runs the pipeline — gate 2 refuses to
+grade a report written by its own model family, so the pipeline stops at the
+input check rather than running for hours and failing at Phase 5.
+
+```bash
+claude "Read prompts/run-pipeline-prompt.md and use it as the governing \
+instructions. Run it against company-info.md, unattended, judge model \
+openai:gpt-5. Write every artifact under runs/\$(date +%Y-%m-%d)-<company>/"
+```
+
+Any agentic CLI with file, shell, and web-search access can run this the same
+way — it is a prompt, not a script wired to one tool.
+
+Each finalist's chain runs independently: one brief downgrading to Weak, one
+go/no-go coming back No, or one gate failing does not stop, skip, or rewrite
+another finalist's chain. Every outcome — good or bad — gets its full six-file
+record and its final summary; the pipeline reports what happened; it does not
+prune it. Expect a multi-hour run — Phase 1 alone budgets `N × 60` minutes, and
+each carried-forward finalist repeats a comparable amount for its own brief
+and research passes.
+
+`runs/<date>-<company>/run-log.md` is the one-page audit trail: the funnel
+from raw territories down to final summaries, gate results per finalist, and
+the full file index — read it first.
 
 ---
 
