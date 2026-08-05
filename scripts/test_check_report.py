@@ -27,7 +27,6 @@ thesis: Multilingual cancellation-fill for independent specialty groups
 decision_informs: whether to run four weeks of paid pilots
 geography: US
 data_window: { from: 2023-01-01, to: 2026-08-04 }
-revenue_goal: "$50,000 MRR within 6 months"
 researcher: test-harness
 generator_model: model-a
 judge_model: model-b
@@ -38,17 +37,23 @@ criteria:
                  status: Contested, top_down: 600000000, bottom_up: 120000000, divergence: 5.0 }
   pain:         { must_be_true: "Late cancellations go unfilled at material volume",
                  status: Contested, unprompted_sources: 6 }
-  distribution: { must_be_true: "A named channel reaches independent groups within the revenue-goal timeline",
-                 status: Contested, channel: "Outbound to MGMA-listed practice administrators", months_to_revenue_goal: 9 }
+  competition:  { must_be_true: "No incumbent already owns multilingual cancellation-fill for this segment",
+                 status: Contested, named_competitors: 4 }
+  distribution: { must_be_true: "A named channel reaches independent groups at a workable CAC and cycle time",
+                 status: Contested, channel: "Outbound to MGMA-listed practice administrators",
+                 target_acv: 20000, customers_needed: 3 }
+  feasibility:  { must_be_true: "Waitlist calling can be automated within the scheduling platform's API limits",
+                 status: Contested }
 sources:
   cms:          { url: https://data.cms.gov/provider-data, publisher: CMS, date: 2026-06-01 }
   mgma:         { url: https://www.mgma.com/data-and-insights, publisher: MGMA, date: 2025-11-01 }
   bls:          { url: https://www.bls.gov/oes/current/oes436013.htm, publisher: BLS, date: 2025-05-01 }
   derived:      { internal: true, ref: "6,000 groups x $20,000, see row", publisher: This report, date: 2026-08-04 }
-grades: { a: 2, b: 3, c: 2 }
+  api_docs:     { url: https://developer.example-scheduling.com/docs, publisher: Example Scheduling Platform, date: 2026-04-01 }
+grades: { a: 3, b: 5, c: 3 }
 passes: [broad, scoped, counter_factual]
 primary_contacts: 0
-primary_contact_waiver: No conversations yet; questions handed off in section 12
+primary_contact_waiver: No conversations yet; questions handed off in section 15
 out_of_scope: [hospital systems, EU]
 verdict: Proceed to paid pilots
 reverses_if: Fewer than 3 of 20 groups share 90 days of scheduling data
@@ -87,38 +92,69 @@ Refill late cancellations by calling the waitlist in the patient's language.
 
 **Must be true:** Late cancellations go unfilled at material volume · **Status:** Contested
 
-## 6. Distribution
+## 6. Competition and differentiation
 
 | Field | Finding | Source · grade |
 |---|---|---|
-| Channel | Outbound to MGMA-listed practice administrators | mgma · B |
-| Cost per lead / CAC | Comparable scheduling SaaS reports ~$180 CAC | derived · C |
+| Direct competitors | Two regional call-center vendors serve MGMA-listed groups | mgma · B |
+| Where they are weak | Reviews cite slow multilingual support as the top complaint | bls · C |
 
-**Must be true:** A named channel reaches independent groups within the revenue-goal timeline · **Status:** Contested
+**Must be true:** No incumbent already owns multilingual cancellation-fill for this segment · **Status:** Contested
 
-## 7. Where to look
+## 7. Wedge and positioning
+
+| Field | Fill in |
+|---|---|
+| The wedge | Spanish-speaking waitlist calling for independent specialty groups |
+| Positioning | For independent specialty groups who lose revenue to unfilled cancellations, SlotRescue speaks the patient's language, unlike generic scheduling software |
+
+## 8. Distribution and GTM
+
+| Field | Finding | Source · grade |
+|---|---|---|
+| Primary channel, and why this one | Outbound to MGMA-listed practice administrators | mgma · B |
+| Estimated CAC | Comparable scheduling SaaS reports ~$180 CAC | derived · C |
+
+#### Pricing and packaging
+
+| Field | Finding | Source · grade |
+|---|---|---|
+| What they pay today, and to whom | Scheduler labour cost, per §4 | bls · C |
+
+**Must be true:** A named channel reaches independent groups at a workable CAC and cycle time · **Status:** Contested
+
+## 9. Feasibility
+
+| Field | Finding | Source · grade |
+|---|---|---|
+| Core technical dependency | Requires outbound calling API with SMS fallback | api_docs · A |
+| API / platform availability and limits | Rate-limited to 100 calls/min on the standard tier | api_docs · B |
+
+**Must be true:** Waitlist calling can be automated within the scheduling platform's API limits · **Status:** Contested
+
+## 10. Where to look
 
 Reddit, G2 one-star reviews, CMS, AMGA.
 
-## 8. Structural findings
+## 11. Structural findings
 
 Language need concentrates in two states, not nationally.
 
-## 9. Confidence diagnosis
+## 12. Confidence diagnosis
 
 | Item | Why weak | Class | Action |
 |---|---|---|---|
 | Group count | CMS not deduplicated | coverage gap | Re-run against the AMGA directory |
 
-## 10. Out of scope
+## 13. Out of scope
 
 Hospital systems and the EU.
 
-## 11. Verdict
+## 14. Verdict
 
 Proceed to paid pilots.
 
-## 12. Primary research handoff
+## 15. Primary research handoff
 
 | Question to ask a customer | Which criterion it tests |
 |---|---|
@@ -149,8 +185,10 @@ CASES = [
     ("distribution marked Survived with no conversations",
      mutate('status: Contested, channel: "Outbound to MGMA-listed practice administrators"',
             'status: Survived, channel: "Outbound to MGMA-listed practice administrators"'), "DC-01"),
+    ("named_competitors outside the three-to-five range",
+     mutate("named_competitors: 4", "named_competitors: 8"), "CP-01"),
     ("front-matter grade counts disagree with the body",
-     mutate("grades: { a: 2,", "grades: { a: 5,"), "BD-04"),
+     mutate("grades: { a: 3,", "grades: { a: 6,"), "BD-04"),
     ("stated divergence does not match the figures",
      mutate("top_down: 600000000", "top_down: 6000000000"), "MS-02"),
     ("body status contradicts front-matter",
@@ -174,8 +212,8 @@ CASES = [
      mutate('derived:      { internal: true, ref: "6,000 groups x $20,000, see row"',
             'derived:      { internal: true, ref: ""'), "SR-02"),
     ("a declared source is never cited",
-     mutate("grades: { a: 2, b: 3, c: 2 }",
-            "  orphan:       { url: https://example.com/x, publisher: X, date: 2026-01-01 }\ngrades: { a: 2, b: 3, c: 2 }"), "SR-04"),
+     mutate("grades: { a: 3, b: 5, c: 3 }",
+            "  orphan:       { url: https://example.com/x, publisher: X, date: 2026-01-01 }\ngrades: { a: 3, b: 5, c: 3 }"), "SR-04"),
     ("a findings row carries no grade",
      mutate("| Buyer | Director of patient access | cms · A |",
             "| Buyer | Director of patient access | cms |"), "TR-01"),

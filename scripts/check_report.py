@@ -37,14 +37,20 @@ GRADES = {"A", "B", "C"}
 PASSES = {"broad", "scoped", "counter_factual"}
 CLASSES = {"coverage gap", "contradiction", "genuine absence"}
 
-# Section number -> front-matter key, for the four criterion sections.
-CRITERION_SECTIONS = {3: "icp", 4: "market_size", 5: "pain", 6: "distribution"}
+# Section number -> front-matter key, for the six criterion sections. §7
+# (Wedge and positioning) is deliberately absent: it's a synthesis of §3/§5/§6
+# with no new evidence, so it carries no must-be-true/status to check.
+CRITERION_SECTIONS = {
+    3: "icp", 4: "market_size", 5: "pain", 6: "competition",
+    8: "distribution", 9: "feasibility",
+}
 
 SECTION_TITLES = {
     1: "Header", 2: "The bet", 3: "ICP", 4: "Market size", 5: "Pain",
-    6: "Distribution", 7: "Where to look", 8: "Structural findings",
-    9: "Confidence diagnosis", 10: "Out of scope", 11: "Verdict",
-    12: "Primary research handoff",
+    6: "Competition and differentiation", 7: "Wedge and positioning",
+    8: "Distribution and GTM", 9: "Feasibility", 10: "Where to look",
+    11: "Structural findings", 12: "Confidence diagnosis", 13: "Out of scope",
+    14: "Verdict", 15: "Primary research handoff",
 }
 
 DEFERRED = [
@@ -176,8 +182,8 @@ class Checker:
 
     def check_required_fields(self) -> None:
         for key in ("idea", "thesis", "decision_informs", "geography",
-                    "revenue_goal", "researcher", "generator_model",
-                    "judge_model", "verdict", "reverses_if"):
+                    "researcher", "generator_model", "judge_model",
+                    "verdict", "reverses_if"):
             if not str(self.get(key) or "").strip():
                 self.fail("FM-01", f"front-matter `{key}` is missing or empty")
 
@@ -238,6 +244,16 @@ class Checker:
                                "This is a category, not a customer — fix before researching further")
 
 
+
+    def check_competitor_range(self) -> None:
+        if "competition" in self.skip:
+            return
+        n = self.get("criteria.competition.named_competitors")
+        if n is None:
+            self.fail("CP-01", "criteria.competition.named_competitors is missing")
+        elif not (3 <= n <= 5):
+            self.fail("CP-01", f"named_competitors is {n}; track three to five, not "
+                               "everyone in the category and not fewer than three")
 
     def check_divergence(self) -> None:
         if "market_size" in self.skip:
