@@ -30,7 +30,7 @@ only.
 
 | Input | Status | Used for |
 |---|---|---|
-| The go/no-go report | Required | the verdict, thesis, and the three criteria findings this summary translates |
+| The go/no-go report | Required | the verdict, thesis, and the four criteria findings this summary translates |
 | The gate review file | Preferred | whether the report's citations and structure were independently checked, and what — if anything — they flagged |
 
 ### Input check — run this first
@@ -47,7 +47,7 @@ than implying the report was checked when it was not.
   jargon. Translate what they mean: "Grade A, two independent primary
   sources" becomes "confirmed independently by two separate sources";
   "Status: Contested" becomes "the evidence on this point conflicts."
-- **The verdict, the three criteria, and `reverses_if` come straight from the
+- **The verdict, the four criteria, and `reverses_if` come straight from the
   report's front matter.** Do not reinterpret, soften, or strengthen them.
 - **Gate failures are named plainly, not softened.** "Gate 2 could not verify
   one of the sources cited for the market-size finding" — not "some minor
@@ -65,8 +65,8 @@ read once, not machine-checked.
 
 1. **The verdict.** One line: Go, No-go, or Contested, followed by the
    report's one-sentence thesis (its §2, "The bet").
-2. **Why.** One short paragraph per criterion — ICP, market size, pain — each
-   stating what was found and its plain-language status.
+2. **Why.** One short paragraph per criterion — ICP, market size, pain, and
+   distribution — each stating what was found and its plain-language status.
 3. **What would change this.** The report's `reverses_if`, restated in plain
    language.
 4. **Gate caveats.** Named plainly, if either gate failed anything. Omit this
