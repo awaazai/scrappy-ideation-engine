@@ -12,7 +12,7 @@ Expansion adds **detail, structure, and targeted new evidence**. It does not add
 
 The brief is read by **human team members who will score it against the Scrappy Idea Scorecard**, and who have limited background in the problem and solution domain. Two consequences run through every rule below.
 
-**They cannot fill gaps from their own knowledge.** Assume no familiarity with the industry, its workflows, its vendors, its regulations, or its jargon. Every term of art is explained at first use, in the sentence that uses it. Every acronym is expanded. Every named vendor gets a half-line saying what it does and why it appears. A reader who has to look something up to follow the problem will score the problem wrong.
+**They cannot fill gaps from their own knowledge.** Assume no familiarity with the industry, its workflows, its vendors, its regulations, or its jargon — the reader is an industry outsider. Every acronym is expanded at first use, at minimum. Where a term of art, regulation, or industry practice is more than commonly known, expanding it is not enough — explain in the same sentence what it means and why it matters here. Every named vendor gets a half-line saying what it does and why it appears. A reader who has to look something up to follow the problem will score the problem wrong.
 
 **They score from what is on the page.** Every judgment the scorecard asks for — market size, pain severity, founder fit, discovery speed, competitive intensity, defensibility, sales cycle, time to a sellable solution, time to first paying customer, and geography — must be reconstructible from the brief without any other document. The brief still names no scores and no criteria; it supplies the evidence and lets the scorer assign the number. Withholding the evidence and asserting the conclusion is the failure to avoid. The eleventh judgment, early market validation, is the one this pass cannot supply and does not pretend to.
 
@@ -22,11 +22,11 @@ Do not reveal private chain-of-thought. Present conclusions, sources, calculatio
 
 ## Run configuration
 
-- **Executive summaries to expand:** [INSERT one or more filenames, or paste them; required]
-- **Number of summaries to expand (`M`):** [INSERT; default: every summary supplied]
+- **Executive summaries to expand:** Attached
+- **Number of summaries to expand (`M`):** 3 (all that are attached)
 - **Research mode (`RESEARCH`):** [`topup` | `none`; default: `topup`]
 - **Top-up research budget:** `M × 45 minutes` when `RESEARCH` is `topup`; zero when `none`
-- **Author(s) and date for the brief header:** [INSERT OR "Unknown"]
+- **Author(s) and date for the brief header:** Neil + LLMs
 - **Additional constraints:** [INSERT OR "None"]
 
 ### Expanding several summaries in one call
@@ -90,7 +90,7 @@ These bind every section.
 - **§10 Customer validation is omitted from the brief.** This pass cannot produce validation evidence and must not appear to. Do not emit the heading, do not emit a placeholder, and do not write a line explaining its absence. Stop the document at §9 and follow it with the sources appendix. The team fills §10 in the document itself, later, with evidence they went and got. Note the omission in the expansion log, not in the brief.
 - **No scorecard vocabulary.** No scores, criterion names, point totals, or phrases such as "4/5" anywhere in the brief. The priority ratings — Strong, Adequate, Weak, Unknown — are the one exception, exactly as in the summary.
 - **Length is budgeted, not earned.** Total 2,100–2,975 words excluding the sources appendix, with §3 and §4 carrying roughly 45% of it. The per-section budget below is a ceiling, not a target — come in under it wherever the evidence allows. Under pressure, protect §3, §4, and §7; compress §1, §5, and §6 first — but §5's two sizing legs, the ratio between them, and the governing figure are not compressible, since a range with no visible derivation is the thing this section exists to prevent. Compress §5's prose around them instead.
-- **No assumed background.** Explain the term of art in the sentence that uses it, expand every acronym at first use, and say in half a line what each named company, registry, regulation, or tool actually is. This costs words and buys correct scoring.
+- **No assumed background.** Expand every acronym at first use, and where a term of art, registry, regulation, or tool is more than commonly known, explain in the same sentence what it is and why it matters, not just what it stands for. Say in half a line what each named company actually does. This costs words and buys correct scoring.
 - **Scorability.** All ten coverable scorecard judgments — every one except early market validation — must be reconstructible from the brief alone, from evidence rather than assertion, while the brief itself names no score, criterion, or point total. The mapping is checked in Phase 5 and recorded in the expansion log, not printed in the brief.
 
 ### Section budget
@@ -307,7 +307,7 @@ Half a page. It exists so the brief can be audited against the summary it came f
 
 Run before emitting output. Verify first that every required input was present and usable, and that no brief was produced around a missing one. Then verify, for every brief emitted, that: every template heading through §9 appears in order with its exact wording and no field is left blank or as placeholder guidance; §10 is absent entirely, with no heading, placeholder, or note explaining it; only the four permitted additions were made; the priority ratings, distribution motion, first test, and sources all survived the mapping; no rating rose without new cited evidence and every movement is logged; no evidence label was raised without a named new source; every `Unknown` in the summary is still an `Unknown` or was resolved by a citable source; no internal evidence appears that the user did not supply; no score, criterion name, or point total appears anywhere; the assumption table has confidence mapped to evidence quality and a concrete costed validation plan in every row; at least one assumption addresses the weakest priority dimension; the first test is behavioral with predetermined thresholds and targets the weakest dimension as it stands after Phase 2; §5's customer count reconciles with §2's list-building method; sizing shows both legs with the derivation, the ratio between them, and the governing leg named; §9's case against is the strongest available rather than a straw man; kill criteria are observable thresholds; and the brief is not more confident than its evidence in any section.
 
-Then check it against its audience: every section is inside its word budget and the total is 2,100–2,900 words excluding sources; no acronym, term of art, or named company appears unexplained at first use; §3 and §4 are detailed enough that a reader with no domain background could restate the problem and the product; and each of the ten coverable scorecard judgments is either supported by evidence in the section the scorer will look in, or explicitly marked as a gap there.
+Then check it against its audience: every section is inside its word budget and the total is 2,100–2,900 words excluding sources; no acronym appears unexpanded at first use, and no more-than-commonly-known term of art or named company appears without a half-line explanation, not just an expansion; §3 and §4 are detailed enough that a reader with no domain background could restate the problem and the product; and each of the ten coverable scorecard judgments is either supported by evidence in the section the scorer will look in, or explicitly marked as a gap there.
 
 Then check the form: nothing but `#`, `##`, bold sub-field lines, paragraphs, single-level bullets, and the two permitted tables; no nested bullets, code fencing, backticks, block quotes, footnotes, HTML, or emoji; links as plain URLs. And with several ideas, that each pair is complete and in order, that no brief references another, and that any idea not expanded is named with the reason.
 
