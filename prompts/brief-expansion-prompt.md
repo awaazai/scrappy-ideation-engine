@@ -25,7 +25,7 @@ Do not reveal private chain-of-thought. Present conclusions, sources, calculatio
 - **Executive summaries to expand:** Attached
 - **Number of summaries to expand (`M`):** 3 (all that are attached)
 - **Research mode (`RESEARCH`):** [`topup` | `none`; default: `topup`]
-- **Top-up research budget:** `M × 45 minutes` when `RESEARCH` is `topup`; zero when `none`
+- **Top-up research budget:** a ceiling of `M × 45 minutes` when `RESEARCH` is `topup`; zero when `none`. This is a pool, not a flat per-idea spend — see Budget allocation in Phase 2.
 - **Author(s) and date for the brief header:** Neil + LLMs
 - **Additional constraints:** [INSERT OR "None"]
 
@@ -35,7 +35,7 @@ Do not reveal private chain-of-thought. Present conclusions, sources, calculatio
 
 - **Each brief is expanded independently and is fully self-contained.** No brief refers to another, compares itself to another, or borrows evidence from another's research. A reader who receives only one of them loses nothing.
 - **Order follows the source run's recommendation order** — strongest finalist first — unless the user states a different order.
-- **Budget scales with `M`.** Research each idea's own gaps against its own share. Where two ideas share a gap — the same buyer role, the same regulation, the same catalyst — research it once and reuse the finding in both, citing the same source in each brief and noting the shared research in each log. Do not merge the ideas themselves.
+- **Budget scales with `M`, but is not split evenly.** The `M × 45 minute` ceiling is a shared pool, allocated per idea by the size and severity of its own gap register — see Budget allocation in Phase 2 — not divided into equal shares up front. Where two ideas share a gap — the same buyer role, the same regulation, the same catalyst — research it once and reuse the finding in both, citing the same source in each brief and noting the shared research in each log. Do not merge the ideas themselves.
 - **One idea failing does not stop the others.** If top-up research downgrades one to Weak, finish it with the downgrade disclosed and carry on with the rest.
 - **Depth is protected before count.** If the context or budget will not carry `M` briefs at full depth, expand as many as it will, in order, and state plainly which were not expanded and why. Emitting four thin briefs instead of two complete ones defeats the purpose of the pass.
 
@@ -157,7 +157,15 @@ Skip this phase entirely when `RESEARCH` is `none`.
 
 Research only what the gap register names. Do not re-litigate the screen: the territory was selected, the comparison is over, and re-running competitive or market analysis that the summary already carries is the fastest way to spend the budget on work that changes nothing.
 
-Priority order for the budget:
+### Budget allocation
+
+`M × 45 minutes` is a ceiling on the whole call, not a flat 45 minutes owed to every idea. Allocate it against each idea's own gap register:
+
+- An idea whose gap register is short and low-impact should take well under its nominal share, and finish early rather than manufacturing research to use up time.
+- An idea whose weakest priority dimension rests on Hypothesis evidence, or whose sizing floor was never met in the summary, can draw more than a flat share — provided the total across all `M` ideas stays inside the ceiling.
+- State the planned allocation at the checkpoint below, so the user can see it before research starts rather than after.
+
+Priority order for the budget within each idea:
 
 1. **The weakest priority dimension named in §7.** If the brief is going to be wrong, it is most likely wrong here.
 2. **Fields the brief demands that the summary was not required to produce** — the validation plan for each assumption, the positioning and wedge, the network-and-access and unfair-advantage claims in §6, and the value proposition stated in the customer's own units.
@@ -177,7 +185,7 @@ One checkpoint, before writing — one for the whole call, not one per idea. Pre
 
 - **The idea or ideas being expanded**, each with its three priority ratings as carried from the summary and which is the binding constraint.
 - **The gap register** — the fields the summary does not answer, ordered by decision impact, each with the working assumption that will be used if research does not resolve it.
-- **The top-up research plan** — what will be researched, in what order, against what budget.
+- **The top-up research plan** — what will be researched, in what order, and the planned budget allocation per idea against the shared `M × 45 minute` ceiling.
 - **What will stay `Unknown`** regardless of research, and what that costs the brief.
 
 Ask the user to correct the gap ordering, supply anything they have learned since the run, redirect the research, or approve as drafted. Then stop and wait.
@@ -293,7 +301,7 @@ The horizontal rule and `FILE:` line are the only content outside a brief. No pr
 
 Half a page. It exists so the brief can be audited against the summary it came from.
 
-1. **Source and settings.** Which summary was expanded, from which run, the `RESEARCH` mode, the top-up budget actually used, and which inputs were present — naming any preferred-or-optional input the user was asked for and declined, and the Run configuration defaults applied unstated.
+1. **Source and settings.** Which summary was expanded, from which run, the `RESEARCH` mode, the top-up budget actually used against its planned allocation, and which inputs were present — naming any preferred-or-optional input the user was asked for and declined, and the Run configuration defaults applied unstated.
 2. **Checkpoint record.** What was asked, what the user supplied, which working assumptions were accepted unanswered, and whether the run executed unattended and on what basis.
 3. **Rating movement.** The three priority ratings as carried in and as carried out, with the evidence behind any change. State plainly if none moved.
 4. **New evidence.** Every source added in Phase 2, the field it filled, and whether it raised, lowered, or confirmed the prior reading.
