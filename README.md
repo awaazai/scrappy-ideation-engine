@@ -834,6 +834,13 @@ The rubric encodes opinions. Some will not be yours.
   expect the attractive-market, no-buyer idea to come back.
 - **`PROX` defaults to 3, two-thirds adjacent**, which suits a company with real
   assets to reuse. A pre-product team should run 4 or 5.
+- **`PROX` also governs solution-archetype diversity, not just industry diversity.**
+  Among territories tagged `reuses-assets`, generation must spread across
+  interaction/agent, workflow/app, infra/tooling, and service-hybrid archetypes
+  rather than defaulting the company's core asset into one product shape (see
+  `research-problem-opportunities.md` §7–8 and the Phase 3 proximity-handling
+  paragraphs). If your company's asset genuinely has only one sensible
+  application layer, lower the required spread in both files together.
 - **Add an SOP** by writing a `research-*.md` file with the same frontmatter and
   output-contract shape as the existing nine, then adding a row to the
   Research-SOP routing table and a numbered step in Phase 5.

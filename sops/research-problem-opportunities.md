@@ -45,21 +45,23 @@ Look for strategic importance paired with spreadsheets, large teams doing repeti
 
 ### 7. Enforce diversity
 
-Generate at least `max(12, 4 × N)` territories, approximately two adjacent for every ambitious territory. Territories must differ materially by ICP, buyer, workflow, pain mechanism, budget, business model, or catalyst. Merge wording and feature variants.
+Generate at least `max(12, 4 × N)` territories, approximately two adjacent for every ambitious territory. Territories must differ materially by ICP, buyer, workflow, pain mechanism, budget, business model, catalyst, or solution archetype. Merge wording and feature variants.
+
+Solution archetype uses a fixed vocabulary: interaction/agent product (a real-time voice, chat, or browser agent), workflow/system-of-record app (software the buyer's team logs into or installs inside systems it already runs), infrastructure or dev-tooling (a component sold to other builders, not to an end-business), or service-enabled hybrid (software plus a human materially performing part of delivery). Tag each territory with its archetype, same mechanic as the reuse tag. Among territories tagged `reuses-assets`, a company asset can be applied as a product a customer uses, a platform other builders use, or a service a team delivers — require a spread across at least three of the four archetypes rather than letting reuse default to only the first.
 
 ### 8. Check originality
 
-Flag generic “AI assistant/copilot for X” concepts. Retain only when the territory has a narrow workflow, measurable outcome, buyer, data advantage, and non-generic moat path.
+Flag generic “AI assistant/copilot for X” concepts. Retain only when the territory has a narrow workflow, measurable outcome, buyer, data advantage, and non-generic moat path. Apply the same check to solution mechanism: flag when more than half of surviving territories resolve to the same primitive mechanism (for example, an outbound or inbound phone call). Where a territory's obvious solution is voice or telephony, generate at least one alternate framing of the same underlying capability as an infrastructure or data product before locking, and let Phase 4 screening decide which framing survives.
 
 ## Output contract
 
-| ID | Problem territory | ICP and buyer | Broken workflow | Company assets | Why now | Budget pool | Method | Adjacent/ambitious | Reuse tag | Disconfirming question |
+| ID | Problem territory | ICP and buyer | Broken workflow | Company assets | Why now | Budget pool | Method | Adjacent/ambitious | Reuse tag | Solution archetype | Disconfirming question |
 
-Reuse tag: mark each territory `reuses-assets`, `no-reuse`, or `industry-independent` as applicable.
-|---|---|---|---|---|---|---|---|---|---|
+Reuse tag: mark each territory `reuses-assets`, `no-reuse`, or `industry-independent` as applicable. Solution archetype: mark each territory `interaction-agent`, `workflow-app`, `infra-tooling`, or `service-hybrid`.
+|---|---|---|---|---|---|---|---|---|---|---|---|
 
 Also provide coverage by ICP, workflow, and method; duplicates merged; and domains not explored. Do not include scores or rankings.
 
 ## Completion test
 
-Confirm the territory count, 2:1 mix, use of all five methods, and material diversity.
+Confirm the territory count, 2:1 mix, use of all five methods, material diversity, and solution-archetype spread.

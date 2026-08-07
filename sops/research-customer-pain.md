@@ -25,7 +25,7 @@ State hypotheses for frequency, labor, direct cost, revenue effect, risk, curren
 
 ### 3. Gather behavioral and economic signals
 
-Prioritize user-provided interviews and transactions; procurement, RFPs, budgets, filings, regulation, and jobs; documented labor, consulting, insurance, fraud, rework, or software spend; concrete case studies; then practitioner communities. Treat surveys, complaints, and vendor claims as supporting evidence only.
+Prioritize user-provided interviews and transactions; procurement, RFPs, budgets, filings, regulation, and jobs; documented labor, consulting, insurance, fraud, rework, or software spend; concrete case studies; then practitioner communities. Treat surveys, complaints, and vendor claims as supporting evidence only. Before a caveated vendor-funded statistic becomes the primary quantitative pain anchor, attempt one organic practitioner-community pass — trade-specific forums, Reddit, X, or Hacker News where relevant — using a social-listening tool such as `last30days` where the execution environment provides one.
 
 ### 4. Quantify pain
 
