@@ -106,7 +106,7 @@ Select and justify: ☐ US  ☐ Europe  ☐ India  ☐ Emerging markets  ☐ Glo
 
 **Positioning and market wedge**
 
-*Where do we enter, for whom, and how is that wedge unique and/or defensible?*
+*Where do we enter, for whom, and why is this entry point ours to win? Name who else could take it — the incumbent, a funded competitor, the customer's own team — the reason each has not, and what happens when one tries. If there is no such reason yet, say so.*
 
 ## 6. Founding team–market fit
 
@@ -122,7 +122,7 @@ Select and justify: ☐ US  ☐ Europe  ☐ India  ☐ Emerging markets  ☐ Glo
 
 **Unfair advantage**
 
-*What can this team do or know that most competitors cannot readily reproduce?*
+*What can this team do or know that most competitors cannot readily reproduce — and what does that let us do on this specific idea that a well-resourced newcomer could not? A résumé line is not an advantage. If the honest answer is none yet, write that.*
 
 ## 7. Biggest assumptions
 

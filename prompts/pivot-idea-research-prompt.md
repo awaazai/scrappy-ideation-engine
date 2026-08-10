@@ -667,6 +667,7 @@ Do not assert pain. Show it. A problem nobody currently pays to solve is a weak 
 - The user's experience of it, walked through as a realistic scenario from trigger to resolved outcome.
 - The measurable outcome the customer gets, stated in the same units as the problem's economic consequence.
 - The initial wedge: the narrowest sellable version, what is explicitly excluded from v1, technical and data dependencies, integrations required, and a build-time estimate with its basis.
+- **Why this entry point is open:** who else could take this same wedge — a named incumbent, a funded competitor, or the customer's own in-house team — the specific reason each has not taken it, and what changes when one of them tries. This is about this wedge, not the company in general. Where nothing stops them, say so; §11 and §12 then carry the consequence.
 - Why this shape of solution rather than the obvious alternatives — name the solution archetype (interaction/agent product, workflow/system-of-record app, infrastructure or dev-tooling, or service-enabled hybrid) and why it beat the other archetypes generated for this territory.
 
 Be specific about mechanism. "AI-powered" is not a mechanism.
@@ -715,7 +716,7 @@ Two legs, both shown. The bottom-up build is reachable customer count × observe
 
 ### 10. Competition and whitespace
 
-The real alternatives, including adjacent products, services and agencies, internal tools, manual work, and non-consumption. Name specific companies where they exist. Note where competitors' existence is itself evidence that budget exists for this problem. Identify the genuine gap, what differentiates this approach, how an incumbent would most likely respond and how long that would take, and — where one exists — the documented prior attempt at this idea, why it failed, and what has changed since.
+The real alternatives, including adjacent products, services and agencies, internal tools, manual work, and non-consumption. Name specific companies where they exist. Note where competitors' existence is itself evidence that budget exists for this problem. Identify the genuine gap, what differentiates this approach, how an incumbent would most likely respond and how long that would take, and — where one exists — the documented prior attempt at this idea, why it failed, and what has changed since. This section covers how an incumbent reacts once we launch; why the wedge is open in the first place belongs in §4 and is not repeated here.
 
 ### 11. Team fit and moat
 
@@ -725,6 +726,8 @@ Then, according to that level:
 
 - **`PROX` 1–3:** Lead with the named, evidence-backed advantages this specific company holds — domain insight, existing technology, data, customer relationships, distribution, or regulatory position — since these are part of why the idea was selected. Then the capability gaps and how they would be closed.
 - **`PROX` 4–5:** Lead with the honest execution gap. This idea was selected on its own merits, so the question is what it would actually take for this team to run it: which capabilities, hires, partnerships, data, or credibility are missing, roughly what acquiring them costs in time and money, and whether that is realistic within the stated runway. Then note any advantages that do transfer. Do not manufacture a fit narrative to make the idea feel safer than it is.
+
+Whatever the level, state the right to win in terms a competitor would have to answer: what this team can do or know on this specific opportunity that a well-resourced newcomer could not reproduce, and what that buys — faster access to the first ten customers, a data or integration position they would have to negotiate for, a regulatory or licensing status, or operating knowledge that only comes from having run it. Test each claimed advantage against the wedge named in §4, not against the company's business in general: an advantage that does not change how this specific idea gets built, sold, or held is not a right to win, and a résumé line is never one. Where this team has no particular right to win this idea yet, write that sentence — it is a finding, and §12 and §13 should reflect it.
 
 Close at every level with the moat path: what starts as a wedge and compounds into something durable, and the mechanism that makes it compound. At `PROX` 4–5 the moat must be earned by the business itself rather than inherited from the current company.
 

@@ -513,15 +513,15 @@ usually the honest number.
 
 What the pass actually does: maps the summary's fifteen sections onto the brief's
 ten, spends a `45 minutes × ideas` top-up budget on the gaps the summary was never
-asked to fill — the validation plan per assumption, the wedge, the unfair-advantage
-claim — extracts five assumptions ordered by decision impact with confidence tied
+asked to fill — the validation plan per assumption, the wedge and why its entry
+point is open, the unfair-advantage claim — extracts five assumptions ordered by decision impact with confidence tied
 to evidence quality, and rebuilds the case against the idea without the summary's
 word limit.
 
 It writes for a specific reader: **a teammate who will score the brief against
 [the scorecard](templates/scrappy-idea-scorecard.md) and has no background in the
-domain.** So the budget is 2,100–2,900 words with a per-section ceiling, spent
-unevenly — the problem and the solution get roughly 45% of it and carry the domain
+domain.** So the budget is 2,200–3,100 words with a per-section ceiling, spent
+unevenly — the problem and the solution get roughly 40% of it and carry the domain
 education, everything else is held short. Jargon is explained at first use, and a
 scorability pass confirms each scorecard judgment is reconstructible from evidence
 in the section the scorer will look in. The brief still names no score and no
@@ -532,11 +532,17 @@ Two shape decisions follow from that reader. **The brief ends at §9** — §10
 Customer validation is omitted entirely, with no heading and no placeholder,
 because this pass cannot produce validation evidence and should not look like it
 did. The scorer records early validation as `Not yet scored`, and the expansion log
-says so. And the output is **flat, simple Markdown that pastes cleanly into a
-Google Doc**: `#` and `##` headings, bold sub-field lines, single-level bullets,
-plain-URL links, and only two tables — the header and the assumptions table.
-No nested bullets, code fencing, footnotes, or HTML to arrive as literal
-characters in the doc.
+says so. And the output is **flat, simple Markdown that converts cleanly into a
+Google Doc** when the brief is saved to Drive and opened with Docs: `#` and `##`
+headings, bold sub-field lines, single-level bullets, and only two tables — the
+header and the assumptions table. No nested bullets, code fencing, footnotes, or
+HTML to arrive as literal characters in the doc.
+
+Sources are **inline Markdown links**, `[Title](url)`, and every evidence label in
+the body links its source on every occurrence rather than sending the reader to the
+appendix to match a title by eye — the Drive-to-Docs conversion turns that syntax
+into a live hyperlink. A label with no link means no public source exists, not that
+one was forgotten; the appendix lists those the same way, naming what they are.
 
 The governing constraint is that **expansion adds detail, not confidence**. Labels
 carry forward unchanged, priority ratings can fall but never rise without a new

@@ -45,7 +45,7 @@ Assess copying, bundling, price reduction, channel blocking, acquisition, restri
 
 ### 9. Define the wedge
 
-Specify first ICP, workflow, outcome, switching reason, channel, expansion, and defensibility path.
+Specify first ICP, workflow, outcome, switching reason, channel, expansion, and defensibility path. Also establish why the entry point is open: who could take this same wedge — a named incumbent, a funded competitor, or the buyer's own in-house team — and the specific reason each has not. Record "no reason found" as a result rather than omitting the field.
 
 ### 10. Score conservatively
 
