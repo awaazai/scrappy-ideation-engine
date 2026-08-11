@@ -27,7 +27,12 @@ files=(
   "$root"/sops/research-*.md
 )
 
-cp "${files[@]}" "$out/"
+# The expansion prompt is attached, never pasted — it is long enough that chat
+# tools convert a paste into an uneditable attachment, so its Run configuration
+# comes from the launch message instead. It ships as a file for the later
+# expansion call and stays out of the research bundle, where it would read as a
+# second set of governing instructions.
+cp "${files[@]}" "$root/prompts/brief-expansion-prompt.md" "$out/"
 
 for f in "${files[@]}"; do
   printf '\n\n===== FILE: %s =====\n\n' "$(basename "$f")" >> "$bundle"
@@ -35,4 +40,4 @@ for f in "${files[@]}"; do
 done
 
 echo "$(ls "$out" | wc -l | tr -d ' ') files -> $out"
-echo "single-file bundle -> $bundle"
+echo "single-file bundle -> $bundle (research run only)"

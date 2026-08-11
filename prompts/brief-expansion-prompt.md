@@ -22,12 +22,14 @@ Do not reveal private chain-of-thought. Present conclusions, sources, calculatio
 
 ## Run configuration
 
-- **Executive summaries to expand:** Attached
-- **Number of summaries to expand (`M`):** 3 (all that are attached)
+- **Executive summaries to expand:** whichever are attached or pasted
+- **Number of summaries to expand (`M`):** [INSERT; default: all summaries supplied]
 - **Research mode (`RESEARCH`):** [`topup` | `none`; default: `topup`]
 - **Top-up research budget:** a ceiling of `M × 45 minutes` when `RESEARCH` is `topup`; zero when `none`. This is a pool, not a flat per-idea spend — see Budget allocation in Phase 2.
-- **Author(s) and date for the brief header:** Neil + LLMs
+- **Author(s) and date for the brief header:** [INSERT author(s); default: `Unknown`. Date: the date of the run.]
 - **Additional constraints:** [INSERT OR "None"]
+
+**This block is a set of defaults, and the launch message overrides it.** This file is normally attached unedited — a prompt this long arrives as an attachment in most chat tools, where it cannot be edited — so the settings for a given run come in the message that accompanies it. Where the message and this block disagree, the message wins. Apply the override silently rather than asking which was meant, and record in the expansion log both the settings the message set and the defaults applied unstated. A setting is only missing if neither the message nor this block resolves it; missing settings take the defaults above and are never a reason to stop, which the input check governs on its own.
 
 ### Expanding several summaries in one call
 

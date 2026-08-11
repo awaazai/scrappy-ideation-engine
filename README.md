@@ -191,16 +191,22 @@ Then bundle the files:
 
 This produces two things:
 
-- `build/upload/` — 13 flat `.md` files, for tools that accept attachments
-- `build/ideation-engine-bundle.md` — everything concatenated, for tools that
-  only accept pasted text
+- `build/upload/` — 14 flat `.md` files, for tools that accept attachments
+- `build/ideation-engine-bundle.md` — the research run concatenated, for tools
+  that only accept pasted text
+
+`brief-expansion-prompt.md` is in `build/upload/` but deliberately not in the
+concatenated bundle: it governs a separate, later call, and pasting it into a
+research run reads as a second set of governing instructions. It is always
+attached, never pasted — see
+[Expanding a finalist into a brief](#expanding-a-finalist-into-a-brief).
 
 If you would rather not run a script:
 
 ```bash
 mkdir -p build/upload
-cp prompts/pivot-idea-research-prompt.md sops/*.md \
-   templates/scrappy-*.md company-info.md build/upload/
+cp prompts/pivot-idea-research-prompt.md prompts/brief-expansion-prompt.md \
+   sops/*.md templates/scrappy-*.md company-info.md build/upload/
 ```
 
 ---
@@ -561,10 +567,37 @@ section structure. RESEARCH = topup. Use web search. Write the output to \
 runs/2026-08-04-briefs.md"
 ```
 
-In a chat tool, attach the summary, the process memo, `company-info.md`, and
-`templates/scrappy-idea-brief.md`, then paste the prompt with the Run
-configuration block filled in. Set `RESEARCH = none` where there is no browsing —
-you get a brief built only from the run, with the gaps left as `Unknown`.
+In a chat tool, **attach the prompt rather than pasting it.** At ~6,800 words it
+is long enough that ChatGPT, Claude, and Gemini all convert a paste into an
+attachment automatically — and an attachment cannot be edited, so the Run
+configuration block is out of reach exactly when you want to set it. Attach
+`brief-expansion-prompt.md` unedited, alongside the summaries, the process memo,
+`company-info.md`, and `templates/scrappy-idea-brief.md`, then paste this short
+launch message. The settings in the message override the block in the file, so
+the file never needs editing:
+
+> Use the attached `brief-expansion-prompt.md` as the governing instructions for
+> this task. Expand the attached executive summaries. `M = [M]`.
+> `RESEARCH = [topup | none]`. Author(s) for the brief header: `[NAMES]`. Date:
+> `[TODAY]`. Additional constraints: `[NONE, or the constraint]`. Use
+> `company-info.md` as the only source of internal evidence and
+> `scrappy-idea-brief.md` as the section structure. Run the input check first,
+> then hold the expansion plan checkpoint and wait for my reply.
+
+For a single-shot or Deep Research call, replace the last sentence with
+`skip checkpoints` — the input-check gate still holds, because a required input
+is not something an assumption can stand in for:
+
+> …Run the input check first. `skip checkpoints` — treat the expansion plan as
+> approved as drafted, record the working assumptions you adopted in the
+> expansion log, and complete the run without pausing.
+
+Set `RESEARCH = none` where there is no browsing — you get a brief built only
+from the run, with the gaps left as `Unknown`.
+
+The same split works in reverse if you are hitting a *context* limit rather than
+an editability one: upload the prompt to Project knowledge or a Claude Project
+once, and each expansion chat carries only the summaries plus the launch message.
 
 Before anything else it checks its inputs — the summary, the brief template, and
 `company-info.md` are required, and a missing or unusable one gets asked for
