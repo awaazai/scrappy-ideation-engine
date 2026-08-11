@@ -11,6 +11,15 @@ citations, kill criteria, and the cheapest next experiment.
 It is a **screen**, not a business-plan generator. The output is meant to help
 you decide what to investigate, not to tell you what to build.
 
+Two passes follow it, each on a narrower set: a summary becomes a full brief,
+and a brief you commit to gets researched to a go/no-go with a machine-checked
+evidence trail. See [Expanding a finalist into a brief](#expanding-a-finalist-into-a-brief)
+and [Researching a chosen idea](#researching-a-chosen-idea).
+
+All of it can also run as one unattended pipeline, from `company-info.md` to a
+plain-English verdict per finalist. See [Running the full
+pipeline](#running-the-full-pipeline).
+
 ---
 
 ## Why this exists
@@ -129,6 +138,11 @@ instruction. That record is how you audit a run you did not watch.
 prompts/
   pivot-idea-research-prompt.md    the governing prompt — this is the engine
   brief-expansion-prompt.md        expands one finalist summary into a full brief
+  idea-research-prompt.md          orchestrator: sequences the two prompts below
+  idea-research-criterion-prompt.md  researches one of the six criteria, independently
+  idea-research-synthesis-prompt.md  merges six criterion runs into one go/no-go report
+  final-summary-prompt.md          distills one go/no-go report into a plain-English verdict
+  run-pipeline-prompt.md           runs all of the above end to end, unattended
   critic-research-prompt.md        audits and improves the prompt itself
   critic-sops-prompt.md            audits and improves the SOPs below
 sops/
@@ -149,6 +163,12 @@ scripts/
   bundle.sh                        collect everything into build/ for upload
   critic_loop.py                   run the critic against the prompt on a loop
   critic-loop.example.toml         configuration for the loop
+  check_report.py                  gate 1 - mechanical checks, no network
+  judge_report.py                  gate 2 - LLM judge plus source verification
+  test_check_report.py             self-check for gate 1
+docs/superpowers/specs/
+  2026-08-04-idea-research-spec.md  go/no-go format and acceptance criteria
+briefs/                            finalists you selected and expanded
 runs/                              your saved outputs (gitignored)
 ```
 
@@ -607,6 +627,192 @@ asked for once and the run proceeds without it if you don't have it.
 
 Then there is one checkpoint, before writing: the gap register and the research
 plan. `skip checkpoints` waives that one as drafted, same as the engine.
+
+---
+
+## Researching a chosen idea
+
+The brief is the commitment document. Once you have committed,
+[idea-research-prompt.md](prompts/idea-research-prompt.md) researches that one
+idea and returns a go/no-go.
+
+**It is a test, not a survey.** The verdict rests on six criteria, and each one
+carries a statement that specific evidence could disprove plus a status of
+`Survived` / `Died` / `Contested` / `Untested`. A finding that cannot come back
+false does not belong in the report.
+
+| Criterion | The gate it has to pass |
+|---|---|
+| **ICP** | **The 20-company test.** Cannot name twenty real companies matching the ICP? It is a category, not a customer. Stop and fix it before researching anything else |
+| **Market size** | Top-down and bottom-up both required. Diverge by more than ~10× and one of them is measuring something else |
+| **Pain** | The workaround test. If they live with it, pain is green however loud the online complaining. Unprompted beats asked-about |
+| **Competition and differentiation** | Weakness evidence must come from users, not from reading a competitor's marketing site. Three to five named as the ones to track, not everyone in the category |
+| **Distribution and GTM** | The named-channel test. "Outbound" is a category, not a channel — needs a name, a sourced CAC and cycle time, and a bottom-up path to the team's $50K MRR bar |
+| **Feasibility** | Is there a core technical dependency, and is it actually available within the platform's stated limits? |
+
+One rule that will annoy you, which is why it is a rule: **pain and distribution
+can never be marked `Survived` from desk research alone.** Only a primary
+signal — a conversation, a real test, an observed CAC — moves either one
+there; desk research can reach Contested or Died and no further.
+
+Deliberately out of scope: prior attempts, regulatory exposure. Those get a
+later pass on whatever survives. They are real research areas, but they do
+not decide the go/no-go, and putting them first buys coverage at the cost of
+depth on the six things that do.
+
+### How this pass is structured
+
+`idea-research-prompt.md` doesn't research anything itself — it's a two-step
+orchestrator over two other prompts:
+
+1. **`idea-research-criterion-prompt.md`, run six times** — once per
+   criterion, each one seeing only its own Run configuration and nothing the
+   other five criteria found. Each run does two passes (broad, scoped) and
+   returns a front-matter fragment plus its one section of the final report.
+2. **`idea-research-synthesis-prompt.md`, run once** — takes all six
+   fragments, reconciles them (does the market-size bottom-up figure agree
+   with the ICP's reachable-account count? do all six actually describe the
+   same segment?), runs the third pass — counter-factual, against the
+   *combined* case — and assembles the fifteen-section report.
+
+This trades a single long pass for seven shorter ones because the two things
+a unified pass does well and badly are in tension: one context keeps six
+sections consistent with each other by construction, which is also exactly
+how a segment mismatch or an unreconciled number slides through unnoticed.
+Splitting the research out gives each criterion full budget and no anchoring
+from the other five; making synthesis a separate, explicit step forces the
+reconciliation to happen on purpose rather than implicitly. See
+`idea-research-synthesis-prompt.md`'s Step 1 for exactly what it checks.
+
+The output is unchanged: the same YAML front-matter and fifteen sections this
+pass has always produced, so `check_report.py` and `judge_report.py` need no
+awareness of how the report was assembled.
+
+### Running it
+
+Fill in the Run configuration block first — the decision the report informs, the
+geography, and the data window. A report without a decision attached is a
+reading assignment.
+
+In an agentic tool that can fan out sub-tasks (Claude Code, via its Task/Agent
+tool), dispatch the six criterion runs concurrently, then the synthesis run:
+
+```bash
+claude "Read prompts/idea-research-prompt.md and use it as the governing \
+instructions. Research the idea in briefs/<idea>.md. For Step 1, dispatch \
+the six criteria in prompts/idea-research-criterion-prompt.md as parallel \
+sub-tasks. For Step 2, run prompts/idea-research-synthesis-prompt.md once \
+against all six results. Write the final report to \
+runs/\$(date +%Y-%m-%d)-<idea>-research.md"
+```
+
+In a tool with no sub-task fan-out (a single chat), run the six criterion
+prompts one after another in the same chat — pasting `criterion: icp`, then
+`criterion: market_size`, and so on — without letting the model see a
+previous criterion's answer while working the next one (a fresh chat per
+criterion is the safest way to enforce that). Collect the six outputs, then
+paste `idea-research-synthesis-prompt.md` with all six as input in one final
+message.
+
+Unlike the screen and the brief expansion, this pass does **not** take
+`company-info.md`. All six criteria are settled from public sources; nothing
+here is graded against what you know about yourself. That is deliberate — the
+question is whether the opportunity is real, not whether you are suited to it.
+
+The three passes — broad, scoped, counter-factual — are still not optional,
+they're just no longer all run by the same call: each criterion run does
+broad and scoped, and synthesis runs counter-factual against the combined
+case. The counter-factual pass searches only for evidence that contradicts
+what the six runs together established, because a model that has just
+assembled a case is anchored against disconfirming it. If it finds nothing,
+that is a warning sign, not a result.
+
+### Checking the report
+
+```bash
+./scripts/check_report.py runs/2026-08-04-<idea>-research.md > review.md
+```
+
+Exits 0 when every mechanical check passes, 1 otherwise. It reads the report's
+YAML front-matter and parses its tables; no network calls, and no install step
+if you have [uv](https://docs.astral.sh/uv/).
+
+The acceptance criteria are split three ways by who can check them — `[S]` a
+script, `[J]` a model, `[H]` a person. `check_report.py` runs every `[S]` check,
+`judge_report.py` runs the `[J]` ones, and each **prints the checks it did not
+run** at the end of its review. That list is not decoration: a checker that shows only what it caught
+reads as "this is fine", and the criteria it cannot reach quietly stop
+happening.
+
+Structure is the easy half. A report can pass every mechanical check and still
+be fabricated — well-formed tables, valid grades, invented sources. That is what
+gate 2 is for:
+
+```bash
+export OPENAI_API_KEY=...    # or put it in .env
+./scripts/judge_report.py runs/2026-08-04-<idea>-research.md \
+  --judge-model openai:gpt-5 >> review.md
+```
+
+Two passes. The **section judge** reads each criterion section against the `[J]`
+criteria — does the synthesis follow from the rows, are segments blended, is the
+counterevidence a straw man, does *every* finding support the thesis. The
+**source verifier** fetches every URL in the front-matter `sources` map and asks
+whether the page actually says what the rows citing it claim. That second pass
+is what catches a fabricated citation, and it is the reason sources are declared
+once in front-matter rather than written loose into table cells.
+
+**The judge refuses to run on the same model family that wrote the report.** A
+model checking its own work for stretched sources is the failure the gate exists
+to detect. Override with `--allow-same-model` if you must, and it says so in the
+review.
+
+Failures are reported, never repaired. Neither gate regenerates anything — you
+read the review and decide.
+
+Run `./scripts/test_check_report.py` to verify the checker itself (18 checks).
+`judge_report.py --stub` exercises the same plumbing without an API key.
+
+The full format and every acceptance criterion are in
+[the spec](docs/superpowers/specs/2026-08-04-idea-research-spec.md).
+
+---
+
+## Running the full pipeline
+
+[run-pipeline-prompt.md](prompts/run-pipeline-prompt.md) chains everything
+above into one unattended run: ideation → top 2–3 finalists → full brief →
+go/no-go research → both gates → a plain-English final summary, per finalist,
+independently. It does no research of its own — it sequences the four prompts
+that do, and derives each one's inputs from what the previous phase produced.
+
+It needs a second provider's API key (`OPENAI_API_KEY` or `GEMINI_API_KEY`) in
+`.env`, distinct from whichever model runs the pipeline — gate 2 refuses to
+grade a report written by its own model family, so the pipeline stops at the
+input check rather than running for hours and failing at Phase 5.
+
+```bash
+claude "Read prompts/run-pipeline-prompt.md and use it as the governing \
+instructions. Run it against company-info.md, unattended, judge model \
+openai:gpt-5. Write every artifact under runs/\$(date +%Y-%m-%d)-<company>/"
+```
+
+Any agentic CLI with file, shell, and web-search access can run this the same
+way — it is a prompt, not a script wired to one tool.
+
+Each finalist's chain runs independently: one brief downgrading to Weak, one
+go/no-go coming back No, or one gate failing does not stop, skip, or rewrite
+another finalist's chain. Every outcome — good or bad — gets its full
+eleven-file record (summary, brief, expansion log, six criterion fragments,
+go-no-go report, review, final summary) and its final summary; the pipeline
+reports what happened; it does not prune it. Expect a multi-hour run — Phase 1
+alone budgets `N × 60` minutes, and each carried-forward finalist repeats a
+comparable amount for its own brief, plus seven research calls (six criteria,
+run concurrently, then synthesis) for its go/no-go.
+
+`runs/<date>-<company>/run-log.md` is the one-page audit trail: the funnel
+from raw territories down to final summaries, gate results per finalist, and
+the full file index — read it first.
 
 ---
 
